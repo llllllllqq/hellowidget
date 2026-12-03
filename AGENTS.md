@@ -208,6 +208,7 @@ gh run view <run-id> --json status,conclusion,url,jobs \
 - 仪器化测试跑的是 **debug** 包，而发布的是 **release** 包（R8 + 资源收缩）——所以有单独的 `release-smoke` job，别把「debug 绿了」当成可以发版。
 - **AGP 9 的生成资源**：关于页 HTML 必须通过 `variant.sources.assets?.addGeneratedSourceDirectory(...)` 挂到变体；旧的 `android.sourceSets` 不接受 Provider。
 - **非 exported 的 AboutActivity 不能 `adb shell am start`**：截图脚本必须先从主界面点设置、再滚到设置页底部点 helpButton；`uiautomator` 里的 id 是 `about_version`（不是 binding 名）。
+- **小组件字号不要直接传 SP 给 RemoteViews**：`setFloat("setTextSize")` 在桌面进程按桌面的 density 解释；应先用应用 `displayMetrics` 算成 px，再用 `setTextViewTextSize(..., COMPLEX_UNIT_PX, px)`。包更新后还要靠 `WidgetUpdateReceiver`（`MY_PACKAGE_REPLACED`）主动刷新，否则桌面可能继续显示旧 RemoteViews/XML 默认 14sp。
 
 ---
 
