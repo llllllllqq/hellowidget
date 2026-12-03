@@ -2,7 +2,7 @@
 
 一个轻量 Android 应用：**文本编辑器 + 桌面小组件**。在应用里输入文本，退出后内容以**可上下滚动的小部件**形式展示在桌面，支持自定义外观，且**零后台进程、数据永不损坏**。
 
-当前版本：**v8.5.6**（versionCode 42，compileSdk 36 / minSdk 24 / targetSdk 36）
+当前版本：**v8.6.0**（versionCode 43，compileSdk 36 / minSdk 24 / targetSdk 36）
 
 ## 功能特性
 
@@ -10,6 +10,7 @@
 |---|---|
 | 📝 文本编辑 | 全屏多行编辑器，内容仅在退出 / 返回 / 切后台时保存（不做编辑自动保存） |
 | 🧭 顶部导航栏 | 编辑页顶部一条应用栏，4 个常驻入口一眼可见：**设置 / WebDAV 同步 / 立即上传 / 撤回**（原先占屏幕底部的两个按钮已上移删除）。导航栏高度固定 56dp，上方那条系统栏（状态栏 / 刘海 / 挖孔）由**独立占位条**承担高度 —— 系统栏再高也不会挤压标题和按钮（v7.7.1 修复）。**顶栏配色与编辑区同色**（v8.3.0）：底色 = 当前模式下编辑器的背景色、标题与 4 个图标 = 编辑器的文字色，浅色 / 深色模式各用各的那一组，改了编辑器配色顶栏立刻跟着变（此前的固定品牌紫已删除） |
+| ℹ️ 关于 / 帮助 | 设置页最底部新增一个 48dp 问号按钮，点击进入**离线**关于页：构建期把 README、MIT License、第三方许可与隐私声明生成自包含 HTML；WebView 禁用 JavaScript/文件访问/网络，图片在构建期删除，外部链接交给系统浏览器。顶栏固定 56dp，版本行由 PackageManager 读取（v8.6.0） |
 | ↩️ 无限次撤回 | 顶部「撤回」按钮逐步退回每一次编辑，**不设次数上限**，直到精确变回刚打开应用时的内容；旋转 / 深色模式重建后撤回历史依然可用；撤回后光标自动落在改动处。v8.4.0 起每条撤回记录压缩成「位置 + 长度 + 被删文本」（不再为每次按键分配对象与两个字符串），长会话内存约降一个数量级，**撤回次数仍然不设上限** |
 | ⬆️ 立即上传 | 顶部「立即上传」按钮：先把编辑器当前内容落盘，再立刻上传到云端（**用户按下的当下意图不会被合并**，自己走一趟）；未启用/未配置同步时会明确提示去设置，而不是点了没反应。v8.5.3 起，读盘尚未完成时点它会提示「内容还在加载，请稍候再试」，绝不会用空编辑器内容覆盖本地或上传空文件 |
 | ☁️ WebDAV 同步 | 把最新内容**纯单向上传**到你自己的 WebDAV（坚果云 / Nextcloud / 群晖 NAS）：只依赖本机记录判断内容有没有变，变了就写一个**新文件** `note<本地时间 yyyyMMdd_HHmmss_SSS>.txt`（如 `note20261018_192437_123.txt`，v8.4.0 起从难读的 unix 时间戳改为可读格式），旧文件永不触碰 —— 云端自动保留每一次上传的历史，也就不需要读取、比对或清理远端。有通知权限时，同步**失败**会在通知栏留下一条 HIGH 提醒（成功不发用户可见通知，只弹原来的 Toast）；同步执行期间前台服务会按 Android 要求短暂显示一条 LOW 的「运行中」通知，结束即消失。首次启动会检查权限，未开启时先说明用途再申请；结束立即停止，不留常驻后台。退出瞬间若只是网络抖一下，会在前台窗口内**快速重试 2 次**（通知显示「网络不稳，正在重试（1/2）…」）而不是等到一分钟后的系统补传（v8.0.3）。设置页的状态 / 诊断块**可长按选中复制**，也可点「复制全部」一次取全（v8.0.2） |
@@ -30,7 +31,15 @@
 
 完整更新日志（含每次改动的起因、真机证据与边界）见 **[CHANGELOG.md](CHANGELOG.md)**。
 
-当前版本：**v8.5.6** —— 通知只在失败时发（HIGH），成功静默：
+当前版本：**v8.6.0** —— 设置页新增「关于 / 帮助」离线页：
+
+- **入口**：设置页最底部 48dp 问号按钮（无界 ripple、contentDescription），点击进入 AboutActivity；页面 exported=false，不注册 intent-filter。
+- **内容**：构建期把 README、MIT License、THIRD_PARTY_NOTICES、PRIVACY 合并生成自包含 `assets/readme.html`，同时保留 `assets/readme.md` 兜底。关于页顶栏 56dp，显示应用名 + PackageManager 读出的 versionName/versionCode。
+- **离线**：WebView 关闭 JavaScript / 文件访问 / Content 访问 / DOM Storage，`blockNetworkLoads=true`；HTML 中图片在构建期删除，外部 http(s)/mailto 链接交给系统浏览器。
+- **文档**：新增 PRIVACY / SECURITY / CONTRIBUTING；THIRD_PARTY 列运行时依赖与 Apache-2.0 全文。
+- **测试**：JVM 195 条；API 35/36 仪器化各 20 条（17→20，+3）；release 冒烟与 APK 资源/Manifest 门禁通过（qa run [47095622864](https://github.com/llllllllqq/hellowidget/actions/runs/47095622864)）。
+
+上一版：**v8.5.6** —— 通知只在失败时发（HIGH），成功静默：
 
 - **行为**：成功不再发任何用户可见通知，只保留原来的成功 Toast「已上传到云端」；失败仍弹原来的失败 Toast，并**新增一条 HIGH 渠道通知**（点开进入同步设置页），成功或下一次成功后撤掉旧失败通知。
 - **平台约束**：同步跑在前台服务里，Android 强制要求它持有一条通知；这条走单独的 LOW 静音渠道，只在同步执行期间短暂存在，结束立刻移除，不是成功提醒。
@@ -145,11 +154,11 @@ Release 签名使用以下仓库 Secrets（已配置）。**没有 secrets 时�
 只改 `gradle.properties` 两行，提交并推送 `main`：
 
 ```properties
-hellowidget.versionName=8.5.6
-hellowidget.versionCode=42
+hellowidget.versionName=8.6.0
+hellowidget.versionCode=43
 ```
 
-CI 会自动用 `versionName` 生成 tag（`v8.5.6`）与 Release 标题，APK 元数据也取自同一处，三者不会再漂移。
+CI 会自动用 `versionName` 生成 tag（`v8.6.0`）与 Release 标题，APK 元数据也取自同一处，三者不会再漂移。
 发布后请顺手在 [CHANGELOG.md](CHANGELOG.md) 顶部补一条本版记录（起因、改动、证据、边界）。
 
 ## 本地构建
@@ -177,6 +186,8 @@ Gradle 版本由仓库内的 wrapper 固定（`gradle/wrapper/gradle-wrapper.pro
 ```
 hellowidget/
 ├── CHANGELOG.md                    # 完整更新日志（每次改动的起因、真机证据与边界）
+├── PRIVACY.md / SECURITY.md / CONTRIBUTING.md  # 隐私、漏洞报告、贡献指南
+├── tools/md2html.py                # 构建期 Markdown → 自包含 HTML（纯标准库）
 ├── .github/workflows/build.yml    # CI：质量门禁 + 构建 + 仪器化测试 + 发布 Release
 ├── .github/scripts/webdav_stub_server.py  # CI 用的零依赖 WebDAV 测试服务器
 ├── .github/scripts/release_smoke.sh       # CI 用的 release 包冒烟（装进模拟器启动一次）
@@ -190,7 +201,8 @@ hellowidget/
 │       │   │   ├── MainActivity.kt        # 编辑器 + 顶部导航栏（设置/WebDAV/立即上传/撤回）+ 保存流程
 │       │   │   ├── UndoHistory.kt         # 无限次撤回：记录每一步文本变更并反向套用
 │       │   │   ├── UndoHistoryViewModel.kt# 让撤回历史跨配置变更（旋转/深色模式重建）存活
-│       │   │   ├── SettingsActivity.kt    # 设置页（小组件外观 + 编辑器浅/深色配色）
+│       │   │   ├── SettingsActivity.kt    # 设置页（小组件外观 + 编辑器浅/深色配色；底部关于入口）
+│       │   │   ├── AboutActivity.kt       # 关于页（离线文档快照；exported=false）
 │       │   │   ├── SyncActivity.kt        # WebDAV 同步设置页（凭据/状态/证书指纹）
 │       │   │   ├── SyncService.kt         # 同步前台服务（API 34+ 用 shortService，含平台必需的前台通知）
 │       │   │   ├── SyncRetryJobService.kt # 系统级兜底重试任务（JobScheduler 拉起，不显示通知）
@@ -213,6 +225,7 @@ hellowidget/
 │       │   │   ├── TextWidgetProvider.kt  # 小组件 Provider
 │       │   │   ├── TextWidgetService.kt   # 绑定式数据服务
 │       │   │   └── WidgetSettings.kt      # 小组件外观设置存取
+│       │   ├── assets/                    # 构建产生 readme.html/readme.md（不要手改）
 │       │   └── res/                       # 布局、字符串（中/英）、主题、图标
 │       ├── test/                          # JVM 单元测试（Robolectric，云端运行）
 │       └── androidTest/                   # 仪器化测试（CI 模拟器上运行）
@@ -243,6 +256,22 @@ hellowidget/
 - **网络请求全程有超时（v7.9）**：单次同步的上限是 60 秒（覆盖 DNS → 建连 → 写正文 → 读响应），任何一次卡住都不会让后续同步被无限期挡住 —— 旧版没有写超时，一条半开连接就能造成「只能清后台」
 - **坚果云**：坚果云对「父目录不存在」「目录已存在」「读不存在的文件」都返回非标准的 **409**，客户端已逐条兼容并降级处理（见 [V7.5_ONE_WAY_UPLOAD_REPORT.md](V7.5_ONE_WAY_UPLOAD_REPORT.md)、[V7.4_NUTSTORE_409_REPORT.md](V7.4_NUTSTORE_409_REPORT.md)）
 - **自签名证书**：https 握手失败时同步页会显示证书指纹，点击「信任并记住」后按该指纹固定校验；指纹变化会再次要求确认（不会无条件信任所有证书）
+
+## 关于 / 帮助
+
+设置页最底部的问号按钮进入**关于页**。内容来自构建时快照：README、MIT License、第三方组件声明、隐私声明；
+版本行从 `PackageManager` 读取当前安装包的 versionName/versionCode，不依赖 BuildConfig。
+
+关于页本身**不联网**：HTML 在构建期生成，所有图片已删除；WebView 关闭 JavaScript、文件访问、Content
+访问与 DOM Storage，并启用 `blockNetworkLoads`。只有 http(s)/mailto 链接会交给系统浏览器打开。
+
+### 已知限制
+
+- **构建时快照**：关于页不会实时读取仓库；README/许可证改动要重新构建、发版后才会更新。
+- **只有中文原文**：README/许可证/隐私声明以仓库里的中文原文为准；界面按钮有中英双语，但文档本身不另做英文翻译。
+- **徽章不显示**：README 顶部的远程图片在构建期被删除（关于页无网络权限，保留会变成碎图）。
+- **外部链接需联网**：GitHub、Apache 许可证等链接交给系统浏览器，能否打开取决于网络与浏览器。
+- 应用现有的 WebDAV 同步仍使用 `INTERNET` 权限；关于页没有新增权限，也不会替用户发起同步。
 
 ## 数据存储说明
 

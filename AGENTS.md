@@ -37,7 +37,7 @@
 6. **不新增权限、不新增依赖**。确有必要时：先说明证据与代价并征得用户同意；新增依赖前必须核对 AAR 元数据的 `minCompileSdk`（本项目卡在 36，见 §10）。
 7. **CI 是唯一事实来源**：没跑通对应 CI job 之前，不得声称「已修复 / 已验证」。
 8. **不提交**：`.qa-tmp/`、`local.properties`、`*.keystore`、构建产物、任何 secret。不把 secrets echo/打印进日志。
-9. **双语文案必须同步**：`app/src/main/res/values/strings.xml` 与 `values-en/strings.xml` 条目一一对应（当前 120/120，改动后自行对齐）。
+9. **双语文案必须同步**：`app/src/main/res/values/strings.xml` 与 `values-en/strings.xml` 条目一一对应（当前 137/137，改动后自行对齐）。
 10. **不要删除/改写 `CHANGELOG.md` 的历史条目**（尤其是「边界」与「刻意没做」段落，它们是后人的证据）。
 11. **禁止把工具缓存 / 中间产物放 `/tmp`**。本环境的 `bash` **每条命令相互独立，`/tmp` 不保留**（实测：上一条命令写进 `/tmp` 的文件，下一条命令就找不到了）。而 `android docs` 首次会下载约 **290MB**（CLI 运行时 bundle + 知识库），缓存若落在 `/tmp` 就等于**每次调用都重下一遍，纯烧流量**。
     需要可写 HOME 的工具，**只对该条命令**临时指定 HOME，缓存落在工作区的 gitignored 目录 `.android-user/`：
@@ -99,7 +99,7 @@ android info
 | pull_request → main | 跑质量门禁（fork 无 secrets 时 release 包为未签名，流程不失败） |
 | `workflow_dispatch` | 手动触发 |
 
-Job 组成：`quality`（Lint + JVM 单元测试）→ `build`（debug/release APK）→ `instrumented`（模拟器 **API 35 与 36**，含 WebDAV 端到端）→ `release-smoke`（把要发布的 release 包装进模拟器起一次）→ `release`（仅 main）。
+Job 组成：`quality`（Lint + JVM 单元测试）→ `build`（debug/release APK + 关于页 assets/Manifest 门禁）→ `instrumented`（模拟器 **API 35 与 36**，含 WebDAV 端到端与关于页截图）→ `release-smoke`（把要发布的 release 包装进模拟器起一次）→ `release`（仅 main）。
 
 ### 日常循环
 
@@ -155,6 +155,8 @@ gh run view <run-id> --json status,conclusion,url,jobs \
 - 测试里**禁止真实联网**：端到端用 `.github/scripts/webdav_stub_server.py`（模拟器经 `10.0.2.2` 访问）。
 - 时间/时区相关断言固定 `Asia/Shanghai`，避免 CI 机器时区导致漂移。
 - 用例数量变化写进 CHANGELOG；数字以 CI 日志里的 `tests=... skipped=0 failures=0 errors=0` 为准，不要凭本地估算。
+- 关于页（v8.6.0）：`assets/readme.html` 与 `readme.md` 是**构建产物**，由 `tools/md2html.py` + `GenerateAboutAssets` 生成，**不要手改、不要提交**；构建脚本会自检 h2/代码块/表格行数并拒绝 `<img>/<script>`。
+- 关于页的仪器化用例必须覆盖「设置页底部入口 → AboutActivity → 返回」、assets 离线完整性、56dp 顶栏与 versionName；新增用例保持 +3。
 
 ---
 
@@ -165,7 +167,7 @@ gh run view <run-id> --json status,conclusion,url,jobs \
 - **注释用中文，写「为什么 / 证据 / 边界」**，而不是复述代码在做什么；历史踩坑注释不要删。
 - 所有用户可见文案进 `strings.xml` 双语；中文 Kotlin 字符串里用「」而不是直引号（aapt2 对撇号敏感）；KDoc 里避免出现 `*/*`（会破坏块注释）。
 - 不新增全局可变单例（`ContentStore` / `SyncManager` 是既有例外）。
-- 不引入 WebView / JS 桥；新增组件默认 `exported="false"`，需要跨进程暴露的必须配签名级权限；`PendingIntent` 一律 `FLAG_IMMUTABLE`。
+- 不引入 WebView / JS 桥（v8.6.0 的关于页是用户明确要求的唯一离线 WebView 例外：禁 JavaScript/文件/网络，不注册 JS 桥）；新增组件默认 `exported="false"`，需要跨进程暴露的必须配签名级权限；`PendingIntent` 一律 `FLAG_IMMUTABLE`。
 - 改动前先读目标文件的 KDoc —— 本仓库大量设计决策（含「为什么不这样做」）都写在那里。
 
 ---
@@ -204,6 +206,8 @@ gh run view <run-id> --json status,conclusion,url,jobs \
 - aapt2 对 XML 里未转义的撇号报错；改完 `strings.xml` 靠 CI 的 quality job（`lintDebug` 会做资源编译）发现，**不要为此在本地跑构建**。
 - API 36 模拟器自带硬键盘，软键盘默认不显示（影响 IME inset 用例）；CI 里用 `settings put secure show_ime_with_hard_keyboard 1` 修正。
 - 仪器化测试跑的是 **debug** 包，而发布的是 **release** 包（R8 + 资源收缩）——所以有单独的 `release-smoke` job，别把「debug 绿了」当成可以发版。
+- **AGP 9 的生成资源**：关于页 HTML 必须通过 `variant.sources.assets?.addGeneratedSourceDirectory(...)` 挂到变体；旧的 `android.sourceSets` 不接受 Provider。
+- **非 exported 的 AboutActivity 不能 `adb shell am start`**：截图脚本必须先从主界面点设置、再滚到设置页底部点 helpButton；`uiautomator` 里的 id 是 `about_version`（不是 binding 名）。
 
 ---
 
