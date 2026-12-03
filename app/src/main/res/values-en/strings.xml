@@ -42,6 +42,13 @@
     <string name="settings_bg_alpha">Background opacity (opaque ← transparent)</string>
     <string name="settings_bg_alpha_value">%1$d%%</string>
     <string name="settings_reset">Restore defaults</string>
+    <!-- v8.6.0: About entry at the bottom of Settings + About page -->
+    <string name="about_entry">About / Help</string>
+    <string name="about_title">About</string>
+    <string name="about_version">%1$s  %2$s (%3$d)</string>
+    <string name="about_source">Build-time snapshot: README, MIT License, third-party notices and privacy statement. This page never goes online.</string>
+    <string name="about_load_failed">Could not load the About content</string>
+    <string name="about_no_browser">No app can open this link</string>
     <string name="color_picker_title_text">Custom text color</string>
     <string name="color_picker_title_bg">Custom background color</string>
     <string name="color_preview_text">Color preview</string>

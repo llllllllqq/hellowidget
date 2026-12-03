@@ -168,6 +168,126 @@ fi
 
 ls -l "$SHOT_DIR" || true
 
+# ---------- 关于页：浅色 / 深色截图 ----------
+# AboutActivity 是 exported=false，adb shell am start 进不去；必须从设置页底部的
+# helpButton 点进去。设置页也是非导出的，所以先启动主界面，再点顶栏的设置图标。
+# uiautomator dump 同时用来断言 aboutVersion 的 resource-id，证明页面真的打开了。
+UI_XML="$SHOT_DIR/window.xml"
+
+ui_dump() {
+  # 模拟器的 uiautomator 偶尔会报 ColorBuffer 错误（尤其 WebView 刚加载时）；
+  # 这里重试几次，避免把环境抖动误判成关于页失败。
+  for _ in 1 2 3 4 5; do
+    if adb shell uiautomator dump --compressed /sdcard/hellowidget-window.xml >/dev/null 2>&1 \
+      && adb pull /sdcard/hellowidget-window.xml "$UI_XML" >/dev/null 2>&1; then
+      return 0
+    fi
+    sleep 1
+  done
+  return 1
+}
+
+node_center() {
+  python3 - "$UI_XML" "$1" "$2" <<'PYXML'
+import re
+import sys
+import xml.etree.ElementTree as ET
+path, rid, desc = sys.argv[1], sys.argv[2], sys.argv[3]
+try:
+    root = ET.parse(path).getroot()
+except Exception:
+    sys.exit(1)
+want_rid = rid.split(":id/")[-1] if rid else ""
+for node in root.iter("node"):
+    node_rid = (node.get("resource-id") or "").split(":id/")[-1]
+    node_desc = node.get("content-desc") or ""
+    if (want_rid and node_rid == want_rid) or (desc and node_desc == desc):
+        bounds = node.get("bounds") or ""
+        match = re.match(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", bounds)
+        if match:
+            x1, y1, x2, y2 = map(int, match.groups())
+            print((x1 + x2) // 2, (y1 + y2) // 2)
+            sys.exit(0)
+sys.exit(1)
+PYXML
+}
+
+tap_node() {
+  rid="$1"
+  desc="$2"
+  for _ in 1 2 3 4 5; do
+    if ui_dump; then
+      center="$(node_center "$rid" "$desc" 2>/dev/null)" || true
+      if [ -n "${center:-}" ]; then
+        # shellcheck disable=SC2086
+        adb shell input tap $center
+        return 0
+      fi
+    fi
+    sleep 1
+  done
+  return 1
+}
+
+capture_about() {
+  mode="$1"
+  if [ "$mode" = "dark" ]; then
+    adb shell cmd uimode night yes >/dev/null 2>&1 || true
+  else
+    adb shell cmd uimode night no >/dev/null 2>&1 || true
+  fi
+  adb shell am force-stop moe.hellowidget >/dev/null 2>&1 || true
+  # 全新安装的 debug 包可能触发通知权限说明框；直接授予，避免挡住下方导航。
+  adb shell pm grant moe.hellowidget android.permission.POST_NOTIFICATIONS >/dev/null 2>&1 || true
+  adb shell monkey -p moe.hellowidget -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 || true
+  sleep 4
+  if ! tap_node "moe.hellowidget:id/action_appearance" "设置"; then
+    echo "::error::关于页截图失败：未找到编辑页的设置入口"
+    return 1
+  fi
+  sleep 2
+  # 设置页很长，滚到底部才能看到 helpButton。
+  # 不能写死 1080p 坐标：CI 的 AVD 实际可能是 320x640，写死 1600 会滑出屏幕、页面根本不动。
+  SIZE="$(adb shell wm size 2>/dev/null | tr -d '\r' | tail -1 | awk -F': ' '{print $NF}')"
+  SW="${SIZE%x*}"
+  SH="${SIZE#*x}"
+  case "$SW" in ''|*[!0-9]*) SW=1080 ;; esac
+  case "$SH" in ''|*[!0-9]*) SH=1920 ;; esac
+  SX=$((SW / 2))
+  SY=$((SH * 3 / 4))
+  EY=$((SH / 4))
+  echo "设置页滚动坐标：${SW}x${SH}，swipe $SX $SY -> $SX $EY"
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    adb shell input swipe "$SX" "$SY" "$SX" "$EY" 350 >/dev/null 2>&1 || true
+    sleep 0.25
+  done
+  if ! tap_node "moe.hellowidget:id/helpButton" "关于 / 帮助"; then
+    echo "::error::关于页截图失败：设置页底部未找到 helpButton"
+    return 1
+  fi
+  sleep 3
+  if ! ui_dump; then
+    echo "::error::关于页截图失败：uiautomator dump 失败"
+    return 1
+  fi
+  if ! grep -q 'resource-id="moe.hellowidget:id/about_version"' "$UI_XML"; then
+    echo "::error::关于页截图失败：dump 中没有 aboutVersion"
+    return 1
+  fi
+  adb exec-out screencap -p > "$SHOT_DIR/about_${mode}_api${API_LEVEL}.png" 2>/dev/null || true
+  echo "已截图关于页（$mode）：$SHOT_DIR/about_${mode}_api${API_LEVEL}.png"
+  return 0
+}
+
+echo "===== 关于页截图（浅色 / 深色）====="
+if ! capture_about light; then
+  STATUS=1
+fi
+if ! capture_about dark; then
+  STATUS=1
+fi
+adb shell cmd uimode night no >/dev/null 2>&1 || true
+
 # 同步相关的应用日志：CI 日志里能直接看到「有没有排上系统重试任务、闸门为什么跳过、
 # 同步为什么失败、系统重试任务有没有被执行」。v7.9 那次 setBackoffCriteria 参数顺序事故
 # 就是靠这类证据定位的 —— 而 logcat 默认不会出现在 Gradle 输出里。

@@ -1,3 +1,11 @@
+import org.gradle.api.DefaultTask
+import org.gradle.api.GradleException
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.tasks.InputFile
+import org.gradle.api.tasks.OutputDirectory
+import org.gradle.api.tasks.TaskAction
+
 plugins {
     // AGP 9 起**内置 Kotlin 支持**，不再需要（也不允许）应用 org.jetbrains.kotlin.android：
     // 该插件与 AGP 9 的新 DSL 不兼容，官方迁移指南要求移除。
@@ -13,6 +21,66 @@ val appVersionName: String = (findProperty("hellowidget.versionName") as String?
     ?: error("gradle.properties 缺少 hellowidget.versionName")
 val appVersionCode: Int = (findProperty("hellowidget.versionCode") as String?)?.toIntOrNull()
     ?: error("gradle.properties 缺少（或非法）hellowidget.versionCode")
+
+
+
+/**
+ * 构建期把 README / LICENSE / THIRD_PARTY_NOTICES / PRIVACY 生成自包含的关于页资源。
+ *
+ * 输出同时包含：
+ *  - `assets/readme.html`：离线可渲染的合并文档（脚本会做计数与禁用元素自检）；
+ *  - `assets/readme.md`：README 原文，供 WebView 不可用时用 TextView 兜底。
+ *
+ * 不引入 Markdown 依赖：转换器是仓库内的纯 Python 标准库脚本 `tools/md2html.py`。
+ * AGP 9 必须通过 `variant.sources.assets.addGeneratedSourceDirectory` 把输出挂到变体，
+ * 不能塞进旧的 `android.sourceSets`。
+ */
+abstract class GenerateAboutAssets : DefaultTask() {
+    @get:InputFile
+    abstract val readme: RegularFileProperty
+
+    @get:InputFile
+    abstract val license: RegularFileProperty
+
+    @get:InputFile
+    abstract val thirdParty: RegularFileProperty
+
+    @get:InputFile
+    abstract val privacy: RegularFileProperty
+
+    @get:InputFile
+    abstract val script: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val outputDirectory: DirectoryProperty
+
+    @TaskAction
+    fun generate() {
+        val out = outputDirectory.get().asFile
+        out.mkdirs()
+        val command = listOf(
+            "python3",
+            script.get().asFile.absolutePath,
+            "--readme", readme.get().asFile.absolutePath,
+            "--license", license.get().asFile.absolutePath,
+            "--third-party", thirdParty.get().asFile.absolutePath,
+            "--privacy", privacy.get().asFile.absolutePath,
+            "--out", out.absolutePath,
+        )
+        val process = ProcessBuilder(command)
+            .redirectErrorStream(true)
+            .start()
+        val output = process.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+        val exit = process.waitFor()
+        if (exit != 0) {
+            throw GradleException("生成关于页资源失败（python3 exit=$exit）：\n$output")
+        }
+        logger.info(output.trim())
+        if (!out.resolve("readme.html").isFile || !out.resolve("readme.md").isFile) {
+            throw GradleException("生成关于页资源后缺少 readme.html / readme.md：$out")
+        }
+    }
+}
 
 android {
     namespace = "moe.hellowidget"
@@ -173,3 +241,26 @@ dependencies {
     androidTestImplementation("androidx.test:runner:1.7.0")
     androidTestImplementation("junit:junit:4.13.2")
 }
+
+
+/**
+ * 把关于页资源挂到每个应用变体。AGP 9 的 variant API 会负责在 mergeAssets 前运行本任务。
+ */
+androidComponents {
+    onVariants { variant ->
+        val taskName = "generate${variant.name.replaceFirstChar { it.uppercase() }}AboutAssets"
+        val task = tasks.register<GenerateAboutAssets>(taskName) {
+            readme.set(rootProject.layout.projectDirectory.file("README.md"))
+            license.set(rootProject.layout.projectDirectory.file("LICENSE"))
+            thirdParty.set(rootProject.layout.projectDirectory.file("THIRD_PARTY_NOTICES.md"))
+            privacy.set(rootProject.layout.projectDirectory.file("PRIVACY.md"))
+            script.set(rootProject.layout.projectDirectory.file("tools/md2html.py"))
+            outputDirectory.set(project.layout.buildDirectory.dir("generated/aboutAssets/${variant.name}"))
+        }
+        variant.sources.assets?.addGeneratedSourceDirectory(
+            task,
+            GenerateAboutAssets::outputDirectory
+        )
+    }
+}
+

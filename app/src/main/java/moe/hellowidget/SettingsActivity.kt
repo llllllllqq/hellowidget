@@ -1,5 +1,6 @@
 package moe.hellowidget
 
+import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
@@ -87,6 +88,10 @@ class SettingsActivity : AppCompatActivity() {
         updatePreview()
 
         binding.btnReset.setOnClickListener { resetSettings() }
+        // v8.6.0：设置页最底部的关于 / 帮助入口；AboutActivity 不导出，只从这里进入。
+        binding.helpButton.setOnClickListener {
+            startActivity(Intent(this, AboutActivity::class.java))
+        }
     }
 
     /** 消费系统栏 insets，避免内容被状态栏/导航栏遮挡（targetSdk 35 边到边必需） */

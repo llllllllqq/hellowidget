@@ -151,6 +151,16 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: ./gradlew :app:assembleRelease --stacktrace
 
+      - name: Verify About page manifests and assets
+        run: |
+          set -euo pipefail
+          APK="$(find app/build/outputs/apk/release -name 'app-release*.apk' | head -1)"
+          if [ -z "$APK" ]; then
+            echo "::error::未找到 release APK，无法检查关于页资源"
+            exit 1
+          fi
+          python3 .github/scripts/check_about_assets.py "$APK"
+
       - name: Clean up keystore
         if: always()
         run: rm -f "$RUNNER_TEMP/hello-release.keystore" || true

@@ -77,6 +77,14 @@
             android:exported="false" />
 
         <!--
+            关于页：只由设置页底部的问号按钮打开，不导出、不注册 intent-filter。
+            不写 configChanges：深浅色切换由 Activity 重建自动重绘（WebView 随重建重新加载）。
+        -->
+        <activity
+            android:name=".AboutActivity"
+            android:exported="false" />
+
+        <!--
             WebDAV 同步设置页（地址/凭据/状态/冲突处理）。
             windowSoftInputMode="adjustResize"：本页有输入框，与编辑页同理 ——
             API 30 以下只有声明 adjustResize，系统才会把输入法高度报给应用
