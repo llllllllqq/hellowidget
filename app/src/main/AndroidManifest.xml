@@ -129,6 +129,15 @@
             （系统不受 exported 限制），但第三方应用无法伪造该广播。
             与 Android Studio 官方 App Widget 模板一致。
         -->
+        <!-- v8.6.1：包更新后主动刷新小组件，避免桌面继续显示旧 RemoteViews/默认字号。 -->
+        <receiver
+            android:name=".WidgetUpdateReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
         <receiver
             android:name=".TextWidgetProvider"
             android:exported="false">

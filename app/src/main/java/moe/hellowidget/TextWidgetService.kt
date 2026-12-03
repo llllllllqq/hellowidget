@@ -2,6 +2,7 @@ package moe.hellowidget
 
 import android.content.Context
 import android.content.Intent
+import android.util.TypedValue
 import android.widget.RemoteViews
 import android.widget.RemoteViewsService
 import androidx.annotation.VisibleForTesting
@@ -68,8 +69,22 @@ class TextWidgetService : RemoteViewsService() {
             val item = RemoteViews(context.packageName, R.layout.widget_list_item)
             item.setTextViewText(R.id.widget_item_text, content)
 
-            // 应用字体大小（sp）与字体颜色
-            item.setFloat(R.id.widget_item_text, "setTextSize", WidgetSettings.fontSp(context))
+            // v8.6.1：先在本应用进程按 sp 算成 px，再以 COMPLEX_UNIT_PX 下发。
+            //
+            // 不能把 sp 直接交给桌面：RemoteViews 的 setFloat("setTextSize") 会在**桌面进程**
+            // 里按桌面的 scaledDensity/density 解释，桌面与应用的字体缩放/密度不一致时，
+            // 同一个“17sp”会显示成不同大小（常见于 HyperOS 等自有桌面）。
+            // 用应用自己的 displayMetrics 算好 px 后，小组件拿到的是确定的物理像素。
+            val fontPx = TypedValue.applyDimension(
+                TypedValue.COMPLEX_UNIT_SP,
+                WidgetSettings.fontSp(context),
+                context.resources.displayMetrics
+            )
+            item.setTextViewTextSize(
+                R.id.widget_item_text,
+                TypedValue.COMPLEX_UNIT_PX,
+                fontPx
+            )
             item.setInt(R.id.widget_item_text, "setTextColor", WidgetSettings.textColor(context))
 
             // 点击 → 通过列表模板打开主界面

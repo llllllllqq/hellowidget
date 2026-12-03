@@ -5,6 +5,7 @@ import android.content.Intent
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.os.Looper
+import android.util.TypedValue
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
@@ -169,6 +170,24 @@ class WidgetBehaviourTest {
             0,
             item.minimumHeight
         )
+    }
+
+    @Test
+    fun factory_appliesConfiguredFontSizeAsExactPixels() {
+        // v8.6.1：字体大小必须按应用自己的 scaledDensity 算成 px 下发。
+        // 旧实现把 17 交给桌面进程的 setTextSize(float)，桌面与应用字体缩放/密度不一致时
+        // 会渲染成不同大小；这里钉住“设置 17sp → 实际 px 正好是应用算出来的值”。
+        app.prefs.edit().putFloat(WidgetSettings.KEY_FONT_SIZE, 17f).commit()
+        val factory = TextWidgetService.TextWidgetFactory(app)
+        factory.onCreate()
+
+        val item = factory.getViewAt(0).apply(app, null) as TextView
+        val expectedPx = TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_SP,
+            17f,
+            app.resources.displayMetrics
+        )
+        assertEquals(expectedPx, item.textSize, 0.01f)
     }
 
     @Test

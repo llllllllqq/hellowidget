@@ -4,7 +4,6 @@
     但小组件的色板与预览使用用户自选颜色，不随主题变化。
 -->
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -330,30 +329,21 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="24dp"
+            android:minHeight="48dp"
             android:text="@string/settings_reset" />
 
         <!--
-            v8.6.0：关于 / 帮助入口放在设置页最底部，48dp 触控目标、无界 ripple、
-            问号图标 tint 跟随当前主题文字色。AboutActivity 不导出，只能从这里进入。
+            v8.6.1：恢复默认设置 / 关于统一为同一种长方形文字按钮，放在设置页最底部。
+            AboutActivity 不导出，只能从「关于 / 帮助」按钮进入。
         -->
-        <View
-            android:layout_width="match_parent"
-            android:layout_height="1dp"
-            android:layout_marginTop="24dp"
-            android:background="@color/settings_divider" />
-
-        <ImageButton
+        <Button
             android:id="@+id/helpButton"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:layout_gravity="center_horizontal"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="@string/about_entry"
-            android:padding="12dp"
-            android:scaleType="centerInside"
-            android:src="@drawable/ic_about_help"
-            app:tint="@color/settings_text" />
+            android:minHeight="48dp"
+            android:text="@string/about_entry" />
+
 
     </LinearLayout>
 </ScrollView>
