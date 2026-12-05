@@ -29,150 +29,31 @@
 
 ## 版本历史
 
-完整更新日志（含每次改动的起因、真机证据与边界）见 **[CHANGELOG.md](CHANGELOG.md)**。
-
 当前版本：**v8.6.2** —— 关于页第一行加仓库地址：
 
-- **改动**：关于页顶栏下方、版本行上方新增一行仓库链接 `https://github.com/llllllllqq/hellowidget`（14sp、链接色、可点击），点击交给系统浏览器；与页内其它外部链接共用同一个出口，没有浏览器时照常提示。其余布局、WebView 安全设置与离线语义一字未改。
-- **测试**：JVM 196 条；API 35/36 仪器化各 20 → 21（新增「链接在第一行且文本是仓库地址」用例）；qa run [47485365350](https://github.com/llllllllqq/hellowidget/actions/runs/47485365350)。
-- **边界**：关于页正文是构建时快照，正文里的「当前版本」随当次构建的 README 变化；打开链接需要联网，关于页本身仍不联网。
+- 关于页顶栏下方、版本行上方新增一行固定仓库链接，点击交给系统浏览器；与页内其它外链共用同一个出口。
+- JVM 196 条；API 35/36 仪器化各 21 条；qa run [47485365350](https://github.com/llllllllqq/hellowidget/actions/runs/47485365350)。
 
-上一版：**v8.6.1** —— 修正小组件字号，并统一设置页底部按钮：
+最近三版：
 
-- **字号**：小组件先把 `17sp` 按应用自己的 `scaledDensity` 算成 px，再以 `COMPLEX_UNIT_PX` 下发，不再把 SP 交给桌面进程解释；同时新增 `MY_PACKAGE_REPLACED` 接收器，应用更新后主动刷新 RemoteViews，解决“更新后仍显示旧默认字号、要把设置改一下才恢复”的问题。
-- **按钮**：「恢复默认设置」与「关于 / 帮助」统一为同一种全宽长方形文字按钮，不再使用问号图标按钮。
-- **测试**：JVM 195 → 196（新增字号 px 回归用例）；API 35/36 仪器化各 20 条；qa run [47100340799](https://github.com/llllllllqq/hellowidget/actions/runs/47100340799)。
+- **v8.6.1**：小组件字号改按 px 下发 + `MY_PACKAGE_REPLACED` 刷新；设置页底部两个按钮统一为长方形文字按钮。
+- **v8.6.0**：设置页最底部新增「关于 / 帮助」；构建期生成 README / LICENSE / 第三方许可 / 隐私声明的离线快照。
 
-上一版：**v8.6.0** —— 设置页新增「关于 / 帮助」离线页：
-
-
-- **入口**：设置页最底部 48dp 问号按钮（无界 ripple、contentDescription），点击进入 AboutActivity；页面 exported=false，不注册 intent-filter。
-- **内容**：构建期把 README、MIT License、THIRD_PARTY_NOTICES、PRIVACY 合并生成自包含 `assets/readme.html`，同时保留 `assets/readme.md` 兜底。关于页顶栏 56dp，显示应用名 + PackageManager 读出的 versionName/versionCode。
-- **离线**：WebView 关闭 JavaScript / 文件访问 / Content 访问 / DOM Storage，`blockNetworkLoads=true`；HTML 中图片在构建期删除，外部 http(s)/mailto 链接交给系统浏览器。
-- **文档**：新增 PRIVACY / SECURITY / CONTRIBUTING；THIRD_PARTY 列运行时依赖与 Apache-2.0 全文。
-- **测试**：JVM 195 条；API 35/36 仪器化各 20 条（17→20，+3）；release 冒烟与 APK 资源/Manifest 门禁通过（qa run [47095622864](https://github.com/llllllllqq/hellowidget/actions/runs/47095622864)）。
-
-上一版：**v8.5.6** —— 通知只在失败时发（HIGH），成功静默：
-
-- **行为**：成功不再发任何用户可见通知，只保留原来的成功 Toast「已上传到云端」；失败仍弹原来的失败 Toast，并**新增一条 HIGH 渠道通知**（点开进入同步设置页），成功或下一次成功后撤掉旧失败通知。
-- **平台约束**：同步跑在前台服务里，Android 强制要求它持有一条通知；这条走单独的 LOW 静音渠道，只在同步执行期间短暂存在，结束立刻移除，不是成功提醒。
-- **背景**：v8.5.4 把成功进度条延长到 5 秒没有效果，v8.5.5 撤回 1500ms；v8.5.6 直接取消成功路径的进度通知。
-- JVM 195 条、API 35/36 仪器化各 17 条、release 冒烟均通过（qa run [43571604096](https://github.com/llllllllqq/hellowidget/actions/runs/43571604096)）。
-
-上一版：**v8.5.5** —— 撤回通知 5 秒窗口 + 首次启动检查通知权限：
-
-- **撤回**：v8.5.4 把 `MIN_PROGRESS_VISIBLE_MS` 从 1500 提到 5000 后，真机反馈仍没有效果；按你的要求恢复 **1500ms**。
-- **首次启动权限**：Android 13+ 新安装默认没有通知权限。首次启动若通知不可用，先说明用途（当时是 WebDAV 上传进度；拒绝不影响保存/同步），点「开启通知」再弹系统权限框；拒绝后不重复打扰，永久拒绝时给一次「去设置」。只在首次启动问一次。
-- **顺带修复**：权限说明框会夺走窗口焦点，已抑制首次启动时「失焦即保存」，避免用户还没编辑就写盘 / 自动上传。
-- JVM 用例 183 → 195；API 35/36 仪器化各 18 条、release 冒烟均通过（qa run [43569702915](https://github.com/llllllllqq/hellowidget/actions/runs/43569702915)）。
-
-上一版：**v8.5.4** —— 上传进度通知最短可见时间 1.5 秒 → 5 秒（v8.5.5 已按用户要求撤回）：
-
-- **现象**：真机上「编辑 → 返回」自动保存并上传时，通知栏进度条**有时看不到**；用 adb 连续抓 3 次，`dumpsys notification` 每次都能看到 `NotificationRecord ... pkg=moe.hellowidget id=1001`，但只存活约 1.3–1.4 秒。
-- **当时的判断**：应用侧每次都正常建立了前台服务通知（`uploaded=true`、`startForeground` 成功），但 1.5 秒的最短可见窗口太短 —— 用户按完返回再去下拉通知栏，通知往往已经被收掉；通知仍是 LOW + 静音、没有横幅。
-- **当时的修复**：`MIN_PROGRESS_VISIBLE_MS` 1500 → **5000ms**；只影响**真的发生上传**的路径，内容没变时仍然立即收掉、不打扰用户。真机反馈 5 秒没有改善可见性，因此 v8.5.5 恢复 1500ms。
-- JVM 与仪器化用例直接引用该常量，按 5 秒断言通过；用例数当时仍为 183。
-
-上一版：**v8.5.3** —— 堵住「读盘未完成时点『立即上传』会用空内容写盘 / 上传」：
-
-- **现象**：读盘尚未完成（编辑器还禁用、内容为空）时点顶部「立即上传」，修复前会把空文本当快照写盘，并触发一次可能为空的云端上传 —— 本地内容可能被空内容覆盖。
-- **根因**：「立即上传」不经过 `shouldPersist()`，而 `saveContent()` 只拦读盘失败；「读盘未返回」的窗口客观存在，既有上传用例在点击前总先等编辑器就绪，因此没覆盖到。这是既有缺口，**v8.5.2 未引入**。
-- **修复**：`saveContent()` 增加最后一道闸门 —— 读盘未完成且用户没输入过时拒绝保存，并提示「内容还在加载，请稍候再试」；正常加载完成后的保存 / 上传行为不变。
-- 新增 1 条回归用例（挂起读盘 + 记录写盘尝试）；JVM 用例 182 → 183。
-
-上一版：**v8.5.2** —— 修「系统重建后撤回历史偶发多记一步」：
-
-- **现象**：系统重建（旋转 / 深色模式 / 进程恢复）后偶发 `undoDepth` 期望 1、实际 2，`MainActivityUndoTest.undoHistory_survivesSystemRecreation` 因此间歇性失败。
-- **根因**：框架在 `restoreInstanceState` 里把保存的文本 `setText` 回来，这也是一次文本变更；旧实现把撤回监听器挂在**异步读盘收尾**里，读盘偶尔比系统恢复先完成，监听器已挂、编辑器已解禁，恢复文本就被记成一次用户编辑。
-- **修复**：监听器收口到唯一挂载点，必须等「磁盘内容已就位」**且**「`onPostCreate`（在系统恢复之后）已发生」；用户可见行为与正常路径时序不变。
-- 新增 2 条回归用例（确定性交错 + 60 次 recreate 循环）；JVM 用例 180 → 182。
-
-上一版：**v8.5.1** —— 小组件尺寸契约对齐：
-
-- **默认大小 4×3 在新旧系统上统一**：Android 12+ 本来就按 `targetCellWidth=4 / targetCellHeight=3` 摆 4×3；
-  Android 11 及以下不读 `targetCell`，此前用 180dp/100dp 折算出来约 3×2 —— 现在改成 `minWidth=250dp / minHeight=180dp`
-  （按官方折算表 n 格 ≈ 70n−30dp，即 4 格 / 3 格）。
-- **放开缩放下限**：新增 `minResizeWidth=110dp / minResizeHeight=40dp`（约 2 列 × 1 行）。此前没有声明 `minResize*`，
-  下限默认等于 `minWidth/minHeight`，所以小组件缩不到 2×1/1×1 —— 而 v8.5.0 之后任何尺寸都能正常渲染，这个下限纯属历史值。
-- 只动 `widget_info.xml` 的 4 个属性值；渲染、数据、同步、权限均无改动。尺寸行为无法在 CI 观测，请你在桌面上拖一下验收。
-
-上一版：**v8.5.0** —— 小组件改成「点击交给根容器」，删掉防误触余量：
-
-1. **小组件根布局从 ListView 换成 FrameLayout**：列表高度交给内容（`wrap_content`），文字下方的空白由**根容器**接收点击。
-   「整块可点」不再依赖「把列表项撑到宿主报告的小组件高度 − 余量」这条估算链，于是同时删除：
-   ① 读 `OPTION_APPWIDGET_MIN_HEIGHT` 算尺寸的逻辑与 `setMinimumHeight`；
-   ② `onAppWidgetOptionsChanged` 里的重建 / 重算（缩放改由桌面重新布局，文字自动重排）；
-   ③ 设置页的「防误触余量」滑杆与相关文案。
-   直接结果：**底部不可点的死区消失**，v5.8「短内容误滚动半行」这类由尺寸取整产生的 bug 从结构上消失。
-2. **行为不变的部分**：内容读取与失败三态（空提示 / 读失败提示）、字号与颜色、8dp 内边距、长内容滚动、点击打开编辑页、
-   无后台常驻、无新增权限、无新增配置入口。数据层与同步**完全没有动**。
-3. **新增 8 条 Robolectric 用例**（`WidgetBehaviourTest`）：钉住「短内容时列表只占文字那么高」「文字下方空白由根容器接住点击」
-   「长内容仍在组件内滚动且不溢出根容器」「Provider 把点击与背景放在根容器上」「列表项不再被撑高」「工厂无需 widget id」。
-
-上一版：**v8.4.0** —— 三件用户点名的改动 + 一轮「失败路径」加固：
-
-1. **正文上限 100,000 → 10,000 字符**（用户决定：以桌面小部件显示为主；撤回次数仍然**不设上限**）。
-   历史遗留的超长内容**完整加载、不截断**，但只能删减到上限以内才能继续输入，并给一次明确提示。
-   同时撤回记录改成紧凑结构（位置 + 长度 + 被删文本），长会话内存约降一个数量级。
-2. **云端文件名改成可读的本地时间**：`note20261018_192437_123.txt`
-   （`前缀 + yyyyMMdd_HHmmss_SSS + 扩展名`，精确到毫秒），不再是难读的 unix 时间戳；
-   旧文件保持原样，不清理不改名。
-3. **失败路径加固（都不改变正常使用行为）**：
-   ① 读盘失败不再当成「空便签」—— 编辑器保持禁用、**所有保存路径拒绝写盘**；
-   ② 返回键 / 深色模式切换时写盘失败**不再销毁或重建编辑页**；
-   ③ 两次保存串行化（旧快照不会覆盖新快照）；
-   ④ 同步读盘失败时**不再上传空内容**；
-   ⑤ CRC 校验失败（内容文件损坏）会在下次打开应用时**明确提示一次**（并保留损坏现场文件）。
-4. 顺带：内容没变时**不再重写磁盘**（每次失焦都整份写盘的浪费），上传触发与「保存即上传」语义不变。
-
-更早：**v8.3.0** —— 删除 v8.2.0 自加的「导出 / 恢复备份文件」整块功能（系统备份/换机迁移通道保留），
-顶栏从固定品牌紫改为**与编辑区同色**（底色 = 编辑器背景色、标题与图标 = 编辑器文字色，浅色/深色各用一组）。
-
-**v8.1.0** —— 每次保存都**立刻尝试上传**，不再有 1 分钟节流；同一时刻最多一次上传，
-突发保存自动合并（一趟上传吸收它开始前积累的所有保存）；只有**失败**才产生重试间隔（前台窗口内 1 秒 / 3 秒，
-之后交给系统兜底任务指数退避，最多 5 次）。防重复上传靠的是**内容哈希**：内容没变时一个请求都不发。
+更早的 v8.5.6 及以前（含起因、证据、边界）见 **[CHANGELOG.md](CHANGELOG.md)**。
 
 ## 云编译（GitHub Actions）
 
-推送 `main` 分支或手动触发工作流，自动完成：
+push `main` / `qa/**` 或手动触发，依次运行：
 
-1. **质量门禁**：Android Lint + JVM 单元测试（Robolectric），任一失败即中止
-2. 编译 Debug + Release（Release 使用 secrets 中的 keystore 签名）
-3. **仪器化测试**：在 CI 的 Android **35 / 36** 双档模拟器（KVM 硬件加速）上运行 `androidTest`。除了「自动弹出输入法」这类只能在真实 Android 运行环境观察的行为，还会在 runner 上启动仓库自带的零依赖 WebDAV 服务器（`.github/scripts/webdav_stub_server.py`，模拟器经 `10.0.2.2` 访问），端到端验证上传、「内容没变则零请求」与补传，并把服务器请求日志打印到 Actions 日志里作为证据
-4. 上传构建产物（Actions 页面 Artifacts）
-5. **自动发布 GitHub Release**（仅 `main` 分支，且前三步全部通过），附签名 APK，可直接下载：
+1. `quality`：Lint + JVM 单测（Robolectric）
+2. `build`：debug/release APK + 关于页 assets / Manifest 门禁
+3. `instrumented`：API 35 / 36 模拟器（含 WebDAV 端到端）
+4. `release-smoke`：把 release 包装进模拟器启动一次
+5. `release`：仅 `main`，自动发 GitHub Release（tag = `v<versionName>`）
 
-```
-https://github.com/llllllllqq/hellowidget/releases/latest
-```
+`qa/**` 只验证不发版；PR 无 secrets 时产出未签名包但流程不失败。签名 secrets 与发版细节见 [`.agents/maps/build.md`](.agents/maps/build.md)。
 
-### 触发方式
-
-- **自动**：推送 `main` 分支（会发版）；推送 `qa/**` 分支（只跑质量门禁与构建，不发版）
-- **手动**：仓库 Actions 页 → **Build & Release** → **Run workflow**
-
-### 所需 Secrets
-
-Release 签名使用以下仓库 Secrets（已配置）。**没有 secrets 时（例如 fork 的 PR）流程不会失败**，只是产出未签名的 release 包：
-
-| Secret | 说明 |
-|---|---|
-| `KEYSTORE_BASE64` | 签名 keystore 文件的 Base64 |
-| `KEYSTORE_PASSWORD` | keystore 密码 |
-| `KEY_ALIAS` | 密钥别名 |
-| `KEY_PASSWORD` | 密钥密码 |
-
-### 发新版流程
-
-只改 `gradle.properties` 两行，提交并推送 `main`：
-
-```properties
-hellowidget.versionName=8.6.1
-hellowidget.versionCode=44
-```
-
-CI 会自动用 `versionName` 生成 tag（`v8.6.1`）与 Release 标题，APK 元数据也取自同一处，三者不会再漂移。
-发布后请顺手在 [CHANGELOG.md](CHANGELOG.md) 顶部补一条本版记录（起因、改动、证据、边界）。
+最新版：<https://github.com/llllllllqq/hellowidget/releases/latest>
 
 ## 本地构建
 
@@ -196,72 +77,23 @@ Gradle 版本由仓库内的 wrapper 固定（`gradle/wrapper/gradle-wrapper.pro
 
 ## 项目结构
 
-```
+```text
 hellowidget/
-├── .agents/                       # AI 协作知识层（不参与编译、不打包进 APK）
-│   ├── MODULES.md                 # 模块注册表：所有模块 ID 的唯一来源
-│   ├── maps/                      # 每个模块“现在如何运作”的静态快照
-│   ├── decisions/                 # 每个模块“为什么这样设计”的决策快照
-│   └── skills/                    # commit-context / map-module / distill-module
-├── docs/
-│   ├── README.md                  # 文档总索引（用户文档 / 历史报告 / 知识层）
-│   └── reports/                   # 历史专项报告（冻结，不改写；结论可能已过时）
-├── AGENTS.md                      # agent 硬规则、CI 流程、发布清单、踩坑
-├── CHANGELOG.md                   # 完整更新日志（每次改动的起因、真机证据与边界）
-├── README.md / LICENSE / THIRD_PARTY_NOTICES.md  # 项目说明、MIT 许可、第三方许可
-├── PRIVACY.md / SECURITY.md / CONTRIBUTING.md    # 隐私、漏洞报告、贡献指南
-├── tools/md2html.py                # 构建期 Markdown → 自包含 HTML（纯标准库）
-├── .github/workflows/build.yml    # CI：质量门禁 + 构建 + 仪器化测试 + 发布 Release
-├── .github/scripts/webdav_stub_server.py  # CI 用的零依赖 WebDAV 测试服务器
-├── .github/scripts/release_smoke.sh       # CI 用的 release 包冒烟（装进模拟器启动一次）
-├── gradlew / gradle/wrapper/      # Gradle wrapper（版本锁定 9.6.0）
-├── app/
-│   ├── build.gradle.kts           # 构建配置（compileSdk 36 / minSdk 24 / targetSdk 36）
-│   └── src/
-│       ├── main/
-│       │   ├── AndroidManifest.xml
-│       │   ├── java/moe/hellowidget/
-│       │   │   ├── MainActivity.kt        # 编辑器 + 顶部导航栏（设置/WebDAV/立即上传/撤回）+ 保存流程
-│       │   │   ├── UndoHistory.kt         # 无限次撤回：记录每一步文本变更并反向套用
-│       │   │   ├── UndoHistoryViewModel.kt# 让撤回历史跨配置变更（旋转/深色模式重建）存活
-│       │   │   ├── SettingsActivity.kt    # 设置页（小组件外观 + 编辑器浅/深色配色；底部关于入口）
-│       │   │   ├── AboutActivity.kt       # 关于页（离线文档快照；exported=false）
-│       │   │   ├── SyncActivity.kt        # WebDAV 同步设置页（凭据/状态/证书指纹）
-│       │   │   ├── SyncService.kt         # 同步前台服务（API 34+ 用 shortService，含平台必需的前台通知）
-│       │   │   ├── SyncRetryJobService.kt # 系统级兜底重试任务（JobScheduler 拉起，不显示通知）
-│       │   │   ├── sync/                  # 同步核心
-│       │   │   │   ├── SyncEngine.kt          # 决策核心：内容哈希决定要不要发请求（纯函数，可单测）
-│       │   │   │   ├── OkHttpWebDavClient.kt  # OkHttp 5.4：全流程超时 + 可取消 + TOFU 证书固定
-│       │   │   │   ├── TlsPinning.kt          # 证书指纹校验（TOFU，只增不减）
-│       │   │   │   ├── SyncManager.kt         # 编排：单飞 + 合并、上传、状态流
-│       │   │   │   ├── SyncSettings.kt        # 同步配置与状态存取
-│       │   │   │   ├── SyncNotifier.kt        # 进度通知与上传成功/失败 Toast
-│       │   │   │   ├── SyncConfig.kt          # URL 与文件名（前缀+本地时间+扩展名）校验
-│       │   │   │   ├── SyncLauncher.kt        # 统一触发入口（前台服务，失败降级为进程内）
-│       │   │   │   ├── SyncRetry.kt           # 失败后的系统级一次性重试任务（排入/撤销/该不该重试）
-│       │   │   │   ├── SyncWindowRetry.kt     # 前台窗口内的有限次快速重试策略（1s/3s，最多 2 次）
-│       │   │   │   ├── SyncDiagnostics.kt     # 只读诊断：待机分桶 / 待执行任务原因 / 是否加急
-│       │   │   │   └── SyncErrorText.kt       # 错误分类 → 本地化文案
-│       │   │   ├── EditorSettings.kt      # 编辑器颜色存取
-│       │   │   ├── HelloWidgetApp.kt      # Application：初始化 DataStore
-│       │   │   ├── ContentStore.kt        # DataStore 原子写入 + CRC32 + 旧数据迁移
-│       │   │   ├── TextWidgetProvider.kt  # 小组件 Provider
-│       │   │   ├── TextWidgetService.kt   # 绑定式数据服务
-│       │   │   └── WidgetSettings.kt      # 小组件外观设置存取
-│       │   └── res/                       # 布局、字符串（中/英）、主题、图标
-│       ├── test/                          # JVM 单元测试（Robolectric，云端运行）
-│       └── androidTest/                   # 仪器化测试（CI 模拟器上运行）
-├── build.gradle.kts               # 根构建配置（AGP 9.4.1 + AGP 内置 Kotlin）
-├── gradle.properties              # 全局配置 + 版本号唯一来源
-└── settings.gradle.kts
+├── .agents/        # AI 知识层：MODULES / maps / decisions / skills（不参与编译）
+├── docs/           # 文档索引 + reports/ 冻结的历史专项报告
+├── app/            # Android 应用（src/main、test、androidTest）
+├── .github/        # CI workflow 与 WebDAV 桩 / 冒烟脚本
+├── tools/          # 构建期 Markdown → HTML（关于页）
+├── AGENTS.md       # agent 硬规则
+├── CHANGELOG.md    # 完整历史（起因 / 证据 / 边界）
+├── README.md       # 本文件
+├── LICENSE / THIRD_PARTY_NOTICES.md
+├── PRIVACY.md / SECURITY.md / CONTRIBUTING.md
+└── build.gradle.kts / settings.gradle.kts / gradle.properties / gradlew
 ```
 
-关于页的 `assets/readme.html` / `readme.md` **不在源码树里**：它们由 `tools/md2html.py` 在构建期生成到
-`app/build/generated/aboutAssets/<variant>/`，再由 AGP 合并进 APK；仓库里没有 `app/src/main/assets/` 源目录。
-
-`.agents/` 是“给 AI 的长期记忆”：`MODULES.md` 把代码库切成模块，`maps/` 记录每个模块**现在**如何运作，
-`decisions/` 记录**为什么**这样设计。它不参与编译、不打包，只用于让每次会话先读摘要、按需展开源码。
-入口见 [`.agents/README.md`](.agents/README.md)；文档总索引见 [`docs/README.md`](docs/README.md)。
+模块级路径见 [`.agents/MODULES.md`](.agents/MODULES.md)；文档总索引见 [`docs/README.md`](docs/README.md)。
+关于页的 `assets/readme.html` / `readme.md` 不在源码树，由 `tools/md2html.py` 在构建期生成到 `build/generated/aboutAssets/` 后合并进 APK。
 
 ## WebDAV 同步使用说明
 

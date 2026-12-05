@@ -16,7 +16,7 @@
 
 - **路径**：`app/src/main/AndroidManifest.xml`、`app/src/main/java/moe/hellowidget/HelloWidgetApp.kt`、`app/src/main/res/values*/`、`app/src/main/res/values-night/`、`app/src/main/res/drawable/`、`app/src/main/res/mipmap*/`、`app/src/main/res/menu/`
 - **职责**：应用进程入口；Manifest 的权限、组件导出、备份策略；主题、颜色、尺寸、双语字符串等基础资源；`Application` 级初始化（DataStore 等）。
-- **文档**：无独立 map（`AGENTS.md` §1/§8 覆盖硬约束）；`res/values` 与 `res/values-en` 必须 137/137 对齐。
+- **文档**：无独立 map（`AGENTS.md` §1/§8 覆盖硬约束）；`res/values` 与 `res/values-en` 必须 138/138 对齐。
 
 ### `app/editor`
 

@@ -12,7 +12,7 @@
         所以视觉上两者连成一条从屏幕顶端铺下来的整条顶栏。
         旧实现把 inset 当导航栏的 paddingTop，导航栏高度又固定 56dp，
         于是标题和按钮被挤到只剩几个像素高（线上事故，见
-        V7.7.1_TOP_BAR_SQUEEZE_FIX.md）。
+        docs/reports/V7.7.1_TOP_BAR_SQUEEZE_FIX.md）。
 
         v8.3.0：顶栏不再是固定的品牌紫，而是**与编辑区同色**（用户要求）。
         这里写的 @color/top_bar_default 只是"首帧兜底"（= 编辑器默认配色的浅色白 / 深色黑），

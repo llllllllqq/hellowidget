@@ -5,7 +5,7 @@
 | 层 | 位置 | 回答什么 | 是否随代码更新 |
 |---|---|---|---|
 | 用户文档 | `README.md`、`PRIVACY.md` | 这个应用是什么、怎么用、隐私边界 | 每次发版 |
-| 协作规则 | `AGENTS.md` | agent 在本仓库能做什么、不能做什么、怎么汇报 | 规则变化时 |
+| 协作规则 | `AGENTS.md`、`docs/agent-environment.md` | agent 能做什么、不能做什么，以及本机工具环境 | 规则/环境变化时 |
 | 历史证据 | `CHANGELOG.md`、`docs/reports/` | 当时发生了什么、为什么那样决定、哪里没做 | **冻结，只追加** |
 | 知识层 | `.agents/` | 每个模块**现在**如何运作、**为什么**这样设计 | 行为/取舍变化时 |
 
@@ -23,6 +23,8 @@
 | [`SECURITY.md`](../SECURITY.md) | 安全策略与漏洞报告方式 |
 | [`CONTRIBUTING.md`](../CONTRIBUTING.md) | 贡献流程（以 CI 为唯一验证环境） |
 | [`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md) | 第三方依赖与许可证全文 |
+
+开发环境（缓存、只读 HOME、`android docs`、`gh`）见 [`agent-environment.md`](agent-environment.md)；它是工具说明，不是产品规则。
 
 ## 历史报告（`docs/reports/`，冻结）
 

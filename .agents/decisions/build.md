@@ -13,6 +13,7 @@
 - **D6** — 发布只在 `main`；tag = `v<versionName>`，不手工建 tag、不手改 Release（v7.x）
 - **D7** — 测试分三层：JVM/Robolectric、API 35/36 仪器化、release 包冒烟；debug 绿不等于 release 可发（v8.0.0）
 - **D8** — 文档与代码同版：CHANGELOG 必写起因/证据/边界；历史条目不改写（长期约定）
+- **D9** — README 只留用户入口 + 最近三版；AGENTS 只留硬规则，环境细节移 `docs/agent-environment.md`，模块细节留 maps（2026-12-05）
 
 ## 详细
 
@@ -95,3 +96,13 @@
 - **Tradeoffs**：写一条 CHANGELOG 的成本很高（本项目条目普遍很长）；改报告路径这类机械操作也要小心不碰内容。
 - **Watch out**：只改链接目标不算改写内容，但要在提交里说明；不要删除旧版本的「边界」段落；CHANGELOG 里的测试数字以 CI 为准。
 - **Source**：`AGENTS.md` §5、`CHANGELOG.md` 顶部条目
+
+### D9: README / AGENTS / 环境文档分层
+
+- **What**：README 删除 v8.5.6 及以前的版本历史（保留当前 + 最近两版摘要 + CHANGELOG 链接），项目结构改为顶层目录 + MODULES 链接，云编译压成 job 顺序；AGENTS 的 `android docs` 环境细节移到 `docs/agent-environment.md`，CI/发布/测试/坑位压缩为规则 + 地图链接；CONTRIBUTING 压成流程 + 链接。
+- **Why**：README 37KB 中约 1/3 是 CHANGELOG 的二次复述，项目结构/云编译又与 MODULES 和 build map 重复；AGENTS 24KB 里混入工具环境与模块细节，改一处要维护两份，已经出现 137/138、8.6.1/44、“前三步”这类漂移。
+- **Alternatives**：继续双份维护（会持续漂移）；把 AGENTS 砍到 appine 的 33 行（安全/发版/取证规则会失去常驻位置）；把 README 全部移进 `.agents`（用户和 GitHub 入口消失）。
+- **Chosen**：README 只保留用户入口与最近三版；AGENTS 保留铁律/安全不变量/汇报格式；环境细节进 `docs/agent-environment.md`；模块细节留 maps/decisions；历史只留 CHANGELOG。
+- **Tradeoffs**：离线关于页不再包含完整版本历史（只保留最近三版 + 需联网的 CHANGELOG 链接）；读者查旧细节要多点一次链接；AGENTS 仍约 200 行，不是 appine 的 33 行。
+- **Watch out**：README 是 About 页构建输入，改完必须跑 `md2html.py` + CI 的 about 门禁；不要为了“更短”删掉安全不变量或汇报格式；历史条目仍不改写。
+- **Source**：2026-12-05 用户要求精简；验证以同提交的 GitHub Actions run 为准

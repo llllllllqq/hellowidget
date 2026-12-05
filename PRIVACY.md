@@ -31,7 +31,7 @@ Android Auto Backup 或厂商换机助手离开设备；这是为了数据安全
 ## 权限
 
 应用现有权限仅用于已经存在的功能（网络同步、前台服务、通知、开机后的系统重试任务等）；
-关于页**没有新增任何权限**。完整列表与用途见 README 的「项目结构」与 Manifest 注释。
+关于页**没有新增任何权限**。完整列表与用途见 `app/src/main/AndroidManifest.xml` 的 `uses-permission` 注释。
 
 ## 变更
 
