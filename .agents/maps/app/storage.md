@@ -1,4 +1,5 @@
 # app/storage Map
+
 > 静态现状快照，不是决策历史。决策见 `.agents/decisions/app/storage.md`。
 > Verified: 2026-12-05
 

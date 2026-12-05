@@ -67,11 +67,11 @@
 
 ### D6: 备份规则显式 include
 
-- **What**：`allowBackup="true"`；`backup_rules.xml`（API ≤30）与 `data_extraction_rules.xml`（API 31+）显式 include `file`（`user_content.dat` + 最多 3 份 `corrupt_*.dat`）与 `sharedpref`（`hello_prefs`）。
+- **What**：`allowBackup="true"`；`backup_rules.xml`（API ≤30）与 `data_extraction_rules.xml`（API 31+）显式 include `file` 域（`filesDir`，当前含 `user_content.dat` 与最多 3 份 `corrupt_*.dat`）与 `sharedpref` 域（`hello_prefs`）。
 - **Why**：v8.2.0 用户要求「隐私让位于数据安全」，换机不能从零开始；显式 include 让规则本身成为「到底备份了什么」的可审计清单，新增目录忘了加只会漏备份，不会误备份。
 - **Alternatives**：继续 `allowBackup=false`（换机丢数据）；留空规则（语义不明确）；全量备份（会把缓存/日志一起带走）。
 - **Chosen**：显式两域 include，并在同步设置页写明「WebDAV 口令会随系统备份离机」。
-- **Tradeoffs**：口令随备份离开设备；备份内容包含损坏现场（可能含用户旧文本）；不同厂商换机助手行为不完全可控。
+- **Tradeoffs**：口令随备份离开设备；备份内容包含损坏现场（可能含用户旧文本）；规则是**域级**而不是文件级——以后往 `filesDir` 新增文件会自动被备份，必须自觉 exclude；不同厂商换机助手行为不完全可控。
 - **Watch out**：改规则必须同步 UI 说明、README、CHANGELOG；不要把「更安全」当成收紧到用户无法换机的理由。
 - **Source**：v8.2.0 `0279ea8`、`backup_rules.xml` / `data_extraction_rules.xml` 顶部注释
 
