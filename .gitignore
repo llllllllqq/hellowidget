@@ -13,3 +13,6 @@ local.properties
 apk-output/
 .qa-tmp/
 .android-user/
+# 本地调试产物（不要提交；放在工作区，别用 /tmp）
+/filtered.txt
+/hellowidget.log

@@ -1,0 +1,97 @@
+# build Decisions
+
+> 快照，真相源是 git 历史与 `CHANGELOG.md`。新决策追加，不改写历史。
+> Last distilled: 2026-12-05 (HEAD = fb91ff3)
+
+## 约束索引
+
+- **D1** — 版本号唯一来源是 `gradle.properties` 的两行；tag / Release / APK 元数据全部由它派生（v7.x）
+- **D2** — **不在本地编译、跑测试、开模拟器**；能上云的编译调试一律走 GitHub Actions（用户明确要求）
+- **D3** — CI 是唯一事实来源：`quality → build → instrumented(API 35/36) → release-smoke → release(main)`（v7.1 起逐步形成）
+- **D4** — 关于页资源在构建期由 `tools/md2html.py` 生成，经 AGP 9 变体 API 挂进 assets（v8.6.0）
+- **D5** — release 签名只在 keystore + 三个口令齐备时启用；fork PR 产出未签名包而不是失败（v8.0.0）
+- **D6** — 发布只在 `main`；tag = `v<versionName>`，不手工建 tag、不手改 Release（v7.x）
+- **D7** — 测试分三层：JVM/Robolectric、API 35/36 仪器化、release 包冒烟；debug 绿不等于 release 可发（v8.0.0）
+- **D8** — 文档与代码同版：CHANGELOG 必写起因/证据/边界；历史条目不改写（长期约定）
+
+## 详细
+
+### D1: 版本号单一来源
+
+- **What**：`gradle.properties` 的 `hellowidget.versionName` / `hellowidget.versionCode` 是唯一来源；`app/build.gradle.kts` 读取后写入 `versionName/versionCode`，CI 的 release job 用 `sed` 从同一文件派生 tag 与 Release 标题。
+- **Why**：手工维护三处（gradle、tag、Release 标题）必然漂移；本项目历史上出现过 README 版本号落后一个版本的情况（v8.3.0 的 `docs(README)` 修正）。
+- **Alternatives**：在 `app/build.gradle.kts` 写死；用 git tag 反推；用 CI 变量。前两者仍有多源，第三者让本地构建拿不到版本。
+- **Chosen**：一个文件两行，其余全部派生。
+- **Tradeoffs**：发版必须先改这两行再 push，否则 CI 会用旧版本号重复发布/失败。
+- **Watch out**：不要手工建 tag；不要在 README/CHANGELOG 之外再维护版本常量；`release` job 的 `if` 必须保持 `push && refs/heads/main`。
+- **Source**：`gradle.properties` 注释、`app/build.gradle.kts`、`.github/workflows/build.yml`
+
+### D2: 不在本地构建
+
+- **What**：agent 只做读代码、`git`、`grep`、`android docs`、只读产物检查（`aapt2 dump` / `apksigner verify` / `unzip -l` / `gh run view`）；`./gradlew`、`sdkmanager`、`adb`、emulator 除用户当轮明确要求外一律不跑。
+- **Why**：用户明确要求「能上云的编译调试一律走 GitHub Actions」；本地构建既慢又可能与 CI（JDK 21 / Gradle 9.6 / AGP 9.4.1）产生环境差异，还会污染工作区。
+- **Alternatives**：本地跑 `./gradlew test` 快速反馈；本地起模拟器。都被用户否掉。
+- **Chosen**：CI 唯一构建环境；本地只读。
+- **Tradeoffs**：每次验证要等 CI（分钟级）；agent 必须学会用静态检查和 CI 日志定位问题。
+- **Watch out**：不要用「只看了一眼编译错误」代替 CI 结论；任何「已验证」必须能给出 run id。
+- **Source**：`AGENTS.md` §2 铁律 1、§4
+
+### D3: CI 流水线结构
+
+- **What**：`quality`（Lint + JVM 单测）→ `build`（debug/release APK + 关于页资产/Manifest 门禁）→ `instrumented`（API 35、36 矩阵，含 WebDAV E2E 与关于页截图）→ `release-smoke`（API 35 起一次 release 包）→ `release`（仅 main，发布 GitHub Release）。`qa/**` 分支只跑到 release-smoke，不发版。
+- **Why**：便宜且快的检查前置（quality），需要模拟器的后置；release 包必须单独冒烟，因为 debug 与 release 的 R8/资源收缩差异会掩盖问题（v8.0.0 引入 release-smoke）。
+- **Alternatives**：全部塞进一个 job（失败定位差、无法并行）；只在 main 跑（PR 无保护）；用第三方 CI（迁移成本）。
+- **Chosen**：分 job + 明确 `needs` + 双 API 矩阵。
+- **Tradeoffs**：CI 时间与额度消耗更大；`instrumented` 与 `build` 并行，失败时仍可能同时跑完。
+- **Watch out**：不要为了省时间删 API 36 腿或 release-smoke；`release-smoke` 目前只覆盖 API 35，API 36 的 release 包无自动化验证（已知缺口）。
+- **Source**：`.github/workflows/build.yml`、v8.0.0 `13c976e`
+
+### D4: 关于页资产构建期生成
+
+- **What**：`GenerateAboutAssets`（`DefaultTask`）用 `ProcessBuilder` 调 `python3 tools/md2html.py`，输入根目录 README / LICENSE / THIRD_PARTY_NOTICES / PRIVACY，输出 `readme.html` + `readme.md`；通过 `variant.sources.assets?.addGeneratedSourceDirectory(task, ...)` 挂到每个变体。
+- **Why**：关于页必须离线、零运行时网络；构建期生成能把文档版本与 APK 绑定。AGP 9 的 `android.sourceSets` 不接受 `Provider`，必须用变体 API 才能让任务在 `mergeAssets` 前运行。
+- **Alternatives**：运行时抓 GitHub（离线不可用）；把生成文件提交进 `assets/`（会与 README 漂移）；用第三方 Markdown 库（违反「不新增依赖」）。
+- **Chosen**：纯 Python 标准库脚本 + 变体 API。
+- **Tradeoffs**：构建机必须有 `python3`；关于页内容只在下次构建更新；生成物不可手改。
+- **Watch out**：`app/src/main/assets/` 不存在，不要往里放文件；`md2html.py` 的自检（h2/代码块/表格计数、拒绝 `<img>/<script>`）是构建门禁；`check_about_assets.py` 再从 APK 侧验一遍。
+- **Source**：v8.6.0 `e6a1091`、`app/build.gradle.kts`、`tools/md2html.py`
+
+### D5: 条件签名与未签名 fork 包
+
+- **What**：`signingConfigs.release` 只在 keystore 文件存在且 `KEYSTORE_PASSWORD` / `KEY_ALIAS` / `KEY_PASSWORD` 齐备时设置；否则 release 产出未签名包，CI 不因此失败。签名校验用 `apksigner verify`（minSdk 24 起 AGP 默认不产出 v1/JAR 签名，不能看 `META-INF/CERT*`）。
+- **Why**：fork PR 没有 secrets，不应因为「签不了名」整条流水线红；同时要保证正式包签名连续（可与上一版覆盖安装）。
+- **Alternatives**：强制签名（fork PR 必红）；把 keystore 提交进仓库（严重安全问题）；用 debug 签名发布（不可升级）。
+- **Chosen**：条件签名 + `apksigner verify` + 比对签名 SHA-256。
+- **Tradeoffs**：未签名包不能直接安装；CI 需要额外一步校验签名。
+- **Watch out**：不要把 keystore / 口令写进仓库或日志；签名 SHA-256 必须与上一版一致，否则用户无法覆盖安装。
+- **Source**：v8.0.0 `1945b7b`、`app/build.gradle.kts` signingConfigs、`AGENTS.md` §10
+
+### D6: 只在 main 发布，tag 由版本号派生
+
+- **What**：`release` job 的 `if` 是 `github.event_name == 'push' && github.ref == 'refs/heads/main'`；tag = `v<versionName>`，Release 标题/说明由 CI 生成；`qa/**` 分支只验证不发版。
+- **Why**：防止在测试分支误发版；tag 与 APK 元数据同源，避免手工建错 tag。
+- **Alternatives**：手动 `gh release create`（易漂移）；每个分支都发（tag 冲突）；用 `workflow_dispatch` 手动发布（可保留，但不是主路径）。
+- **Chosen**：main push 自动发布。
+- **Tradeoffs**：合并到 main 即发布，没有「再确认一次」的闸门；发版前必须确保 CHANGELOG/README 已更新。
+- **Watch out**：不要在 main 上推 docs-only 提交而不升版本号——会触发一次重复 tag 的发布尝试；结构/文档改动走 `qa/**` 分支验证后再合并。
+- **Source**：`.github/workflows/build.yml`、`AGENTS.md` §4/§5
+
+### D7: 三层测试与 release 冒烟
+
+- **What**：JVM（JUnit4 + Robolectric）覆盖纯逻辑与 Activity 生命周期；仪器化（API 35/36）覆盖 IME、顶栏、关于页、WebDAV E2E；`release-smoke` 把 release 包装进模拟器起一次。
+- **Why**：Robolectric 跑不了真实 IME/launcher/RemoteViews 宿主行为；debug 包与 release 包的 R8/资源收缩差异可能让「debug 绿」变成「release 崩」。
+- **Alternatives**：只跑 JVM（漏平台行为）；只跑仪器化（慢、贵）；不做 release 冒烟（v8.0.0 之前确实漏过）。
+- **Chosen**：三层各司其职，测试数量以 CI 日志的 `tests=... skipped=0 failures=0 errors=0` 为准。
+- **Tradeoffs**：CI 时间长；Robolectric 有已知限制（AppWidgetHost 不可用、未 attach 的 View `performClick` 不执行）。
+- **Watch out**：修 bug 必须带能先红的回归断言；不要用被测函数自己的返回值做循环论证；测试禁止真实联网（用 `webdav_stub_server.py`）。
+- **Source**：`AGENTS.md` §6、`.github/workflows/build.yml`、`docs/reports/QA_REPORT.md`
+
+### D8: 文档与代码同版
+
+- **What**：每个版本在 `CHANGELOG.md` 顶部新增条目，必须含**起因 / 改动 / 证据 / 边界**；README 顶部版本、版本历史首条、受影响特性同步；历史条目（尤其「边界」「刻意没做」）不改写。
+- **Why**：本项目由用户单人在真机上验收，CI 只能覆盖一部分；「当时为什么这么决定、哪里没做」是后人（和下一次 AI）唯一的证据。删改历史会让错误决策被重新引入。
+- **Alternatives**：只写「修复 bug」；把决策只放在 commit 里；用 GitHub Release notes 代替 CHANGELOG。
+- **Chosen**：CHANGELOG 作为长期证据链；`.agents/decisions/` 作为可快速读取的派生视图。
+- **Tradeoffs**：写一条 CHANGELOG 的成本很高（本项目条目普遍很长）；改报告路径这类机械操作也要小心不碰内容。
+- **Watch out**：只改链接目标不算改写内容，但要在提交里说明；不要删除旧版本的「边界」段落；CHANGELOG 里的测试数字以 CI 为准。
+- **Source**：`AGENTS.md` §5、`CHANGELOG.md` 顶部条目

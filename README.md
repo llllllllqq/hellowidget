@@ -198,8 +198,18 @@ Gradle 版本由仓库内的 wrapper 固定（`gradle/wrapper/gradle-wrapper.pro
 
 ```
 hellowidget/
-├── CHANGELOG.md                    # 完整更新日志（每次改动的起因、真机证据与边界）
-├── PRIVACY.md / SECURITY.md / CONTRIBUTING.md  # 隐私、漏洞报告、贡献指南
+├── .agents/                       # AI 协作知识层（不参与编译、不打包进 APK）
+│   ├── MODULES.md                 # 模块注册表：所有模块 ID 的唯一来源
+│   ├── maps/                      # 每个模块“现在如何运作”的静态快照
+│   ├── decisions/                 # 每个模块“为什么这样设计”的决策快照
+│   └── skills/                    # commit-context / map-module / distill-module
+├── docs/
+│   ├── README.md                  # 文档总索引（用户文档 / 历史报告 / 知识层）
+│   └── reports/                   # 历史专项报告（冻结，不改写；结论可能已过时）
+├── AGENTS.md                      # agent 硬规则、CI 流程、发布清单、踩坑
+├── CHANGELOG.md                   # 完整更新日志（每次改动的起因、真机证据与边界）
+├── README.md / LICENSE / THIRD_PARTY_NOTICES.md  # 项目说明、MIT 许可、第三方许可
+├── PRIVACY.md / SECURITY.md / CONTRIBUTING.md    # 隐私、漏洞报告、贡献指南
 ├── tools/md2html.py                # 构建期 Markdown → 自包含 HTML（纯标准库）
 ├── .github/workflows/build.yml    # CI：质量门禁 + 构建 + 仪器化测试 + 发布 Release
 ├── .github/scripts/webdav_stub_server.py  # CI 用的零依赖 WebDAV 测试服务器
@@ -238,7 +248,6 @@ hellowidget/
 │       │   │   ├── TextWidgetProvider.kt  # 小组件 Provider
 │       │   │   ├── TextWidgetService.kt   # 绑定式数据服务
 │       │   │   └── WidgetSettings.kt      # 小组件外观设置存取
-│       │   ├── assets/                    # 构建产生 readme.html/readme.md（不要手改）
 │       │   └── res/                       # 布局、字符串（中/英）、主题、图标
 │       ├── test/                          # JVM 单元测试（Robolectric，云端运行）
 │       └── androidTest/                   # 仪器化测试（CI 模拟器上运行）
@@ -246,6 +255,13 @@ hellowidget/
 ├── gradle.properties              # 全局配置 + 版本号唯一来源
 └── settings.gradle.kts
 ```
+
+关于页的 `assets/readme.html` / `readme.md` **不在源码树里**：它们由 `tools/md2html.py` 在构建期生成到
+`app/build/generated/aboutAssets/<variant>/`，再由 AGP 合并进 APK；仓库里没有 `app/src/main/assets/` 源目录。
+
+`.agents/` 是“给 AI 的长期记忆”：`MODULES.md` 把代码库切成模块，`maps/` 记录每个模块**现在**如何运作，
+`decisions/` 记录**为什么**这样设计。它不参与编译、不打包，只用于让每次会话先读摘要、按需展开源码。
+入口见 [`.agents/README.md`](.agents/README.md)；文档总索引见 [`docs/README.md`](docs/README.md)。
 
 ## WebDAV 同步使用说明
 
@@ -267,7 +283,7 @@ hellowidget/
 - **通知与结果提示（v8.5.6）**：成功**不发用户可见通知**，只弹 Toast「已上传到云端」；失败仍弹原来的失败 Toast，并额外发一条 **HIGH** 渠道通知（点开进同步设置页，成功或下一次成功后撤掉）。同步执行期间前台服务会按 Android 要求短暂显示一条 LOW 静音「运行中」通知，结束即移除——它不是成功提醒。Android 13+ 需要通知权限；首次启动若权限不可用，会先说明用途再申请（拒绝后不重复打扰，可在系统设置里随时开启），拒绝权限时同步照常工作。完整失败原因仍记在同步设置页的「同步状态」里
 - **上传失败会自动补传（v7.9）**：写盘成功后立刻给系统排一个一次性持久化任务（`JobScheduler`，需要网络、按指数退避、进程被杀或重启后依然在），上传成功即撤销；因此「保存了却没上传」最多只是一次延迟，不再需要清后台。（v8.0.1 试过把它改成「加急」以获得绕过待机分桶网络限制的收益，但平台明确禁止「加急 + 延迟」，而立刻执行会抢走前台服务的可见上传，故保持常规 + 延迟；**v8.1.0 起首次延迟从 65 秒缩短为 30 秒** —— 65 秒当初只为躲开已删除的 1 分钟闸门，现在的下界只是"别和前台窗口抢锁"。）**v8.0.3 起多了一层更早的兜底**：退出瞬间若是暂时性失败且失败得很早，会先在**已经亮着通知**的前台窗口里退避重试 2 次（1 秒、3 秒，通知正文显示「网络不稳，正在重试（1/2）…」），成功就当场看到「已上传到云端」；窗口里没救回来才落到上面那条系统任务。同步设置页会显示「自动重试：已排队（预计 HH:MM:SS 补传）/ 无」、「上次访问云端」与「系统诊断（待机分桶 / 待执行任务原因 / 是否加急）」供排查。只有看起来是暂时性的失败才自动重试（网络 / 超时 / IO / 5xx / 目录缺失 / 锁定 / 配额），凭据错误、证书不受信这类需要你先处理的问题不会反复重试
 - **网络请求全程有超时（v7.9）**：单次同步的上限是 60 秒（覆盖 DNS → 建连 → 写正文 → 读响应），任何一次卡住都不会让后续同步被无限期挡住 —— 旧版没有写超时，一条半开连接就能造成「只能清后台」
-- **坚果云**：坚果云对「父目录不存在」「目录已存在」「读不存在的文件」都返回非标准的 **409**，客户端已逐条兼容并降级处理（见 [V7.5_ONE_WAY_UPLOAD_REPORT.md](V7.5_ONE_WAY_UPLOAD_REPORT.md)、[V7.4_NUTSTORE_409_REPORT.md](V7.4_NUTSTORE_409_REPORT.md)）
+- **坚果云**：坚果云对「父目录不存在」「目录已存在」「读不存在的文件」都返回非标准的 **409**，客户端已逐条兼容并降级处理（见 [V7.5_ONE_WAY_UPLOAD_REPORT.md](docs/reports/V7.5_ONE_WAY_UPLOAD_REPORT.md)、[V7.4_NUTSTORE_409_REPORT.md](docs/reports/V7.4_NUTSTORE_409_REPORT.md)）
 - **自签名证书**：https 握手失败时同步页会显示证书指纹，点击「信任并记住」后按该指纹固定校验；指纹变化会再次要求确认（不会无条件信任所有证书）
 
 ## 关于 / 帮助

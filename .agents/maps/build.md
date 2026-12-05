@@ -1,0 +1,93 @@
+# build Map
+
+> 静态现状快照，不是决策历史。决策见 `.agents/decisions/build.md`。
+> Verified: 2026-12-05
+
+## 职责
+
+- 唯一 CI 流水线：`.github/workflows/build.yml`。编译、静态检查、JVM 单测、仪器化测试、release 冒烟、发版全部在 GitHub Actions 完成；本地不做构建。
+- 单模块 Gradle 工程（`:app`，Kotlin + View 体系），AGP **9.4.1**、Gradle wrapper **9.6.0**、JDK **21**（CI 所有 job）、字节码目标 **17**。
+- SDK：compileSdk 36 / targetSdk 36 / minSdk 24。
+- 版本号治理：`gradle.properties` 的 `hellowidget.versionName` / `hellowidget.versionCode` 是唯一来源，APK 元数据、Release tag、Release 标题全部由它派生。
+- 构建期生成「关于页」离线资产（`assets/readme.html` + `assets/readme.md`），并在 APK 层做门禁。
+- 签名与发布：release APK 仅在 keystore 与三个口令齐备时签名；只有 push `main` 才发布 GitHub Release。
+
+## 关键类型（关键任务 / 配置）
+
+| 名称 | 位置 | 作用 |
+|---|---|---|
+| `com.android.application` 9.4.1 | `build.gradle.kts`（根） | 唯一插件，`apply false`；AGP 9 内置 Kotlin（KGP 2.2.10），**不声明** `org.jetbrains.kotlin.android` |
+| Gradle wrapper 固定 9.6.0 | `gradle/wrapper/gradle-wrapper.properties` | CI 只从 committed wrapper 取 Gradle（`gradle/actions/setup-gradle`） |
+| `android {}` | `app/build.gradle.kts` | namespace `moe.hellowidget`、SDK 版本、版本号读取、viewBinding、签名、R8、compileOptions、testOptions |
+| `GenerateAboutAssets`（`DefaultTask`） | `app/build.gradle.kts` | 以 `ProcessBuilder` 调 `python3 tools/md2html.py`，产出 `build/generated/aboutAssets/<variant>/readme.html` 与 `readme.md` |
+| `androidComponents.onVariants` | `app/build.gradle.kts` | 逐变体注册 `generate<Variant>AboutAssets`，用 `variant.sources.assets?.addGeneratedSourceDirectory(...)` 挂接 |
+| `tools/md2html.py` | 仓库根 `tools/` | 纯标准库 Markdown→自包含 HTML 转换器，带自检（h2/代码块/表格行数、禁 `<img>/<script>`） |
+| `check_about_assets.py` | `.github/scripts/` | 直接检查**release APK**：`AboutActivity` 必须 `exported=false` 且无 intent-filter；assets 完整性 |
+| `release_smoke.sh` | `.github/scripts/` | 把要发布的 release APK 装进模拟器：安装→启动→进程存活→无 FATAL→截图 |
+| `run_webdav_e2e.sh` | `.github/scripts/` | 编排两台 Python WebDAV 桩服务器 + `connectedDebugAndroidTest` + IME 开关 + 截图 |
+| `webdav_stub_server.py` | `.github/scripts/` | 零第三方依赖的 WebDAV 替身，`--nutstore` 模拟坚果云非标准 409 |
+| `libs.versions.toml` | 不存在 | 无版本目录，依赖版本全部内联在 `app/build.gradle.kts` 并附选型注释 |
+
+## 入口（触发方式）
+
+- `push` 到 `main`、`push` 到 `qa/**`、`pull_request` → `main`、`workflow_dispatch`。
+- 并发控制：`concurrency.group = build-<workflow>-<ref>`，`cancel-in-progress: true`。
+- 权限：全局 `contents: read`；仅 `release` job 单独申请 `contents: write`。
+- Job 组成：`quality`、`build`、`instrumented`（矩阵 `[35, 36]`）、`release-smoke`、`release`。
+- 触发差异：`qa/**` 跑前四个 job 但**不发版**；`main` push 才额外跑 `release`；PR 因无 secrets 产出未签名 release 包，流程不失败。
+
+## 数据流 / 生命周期（CI 流水线）
+
+```
+quality ──┐
+build ────┼─→ (artifact: apks) ──→ release-smoke ──┐
+instrumented(35,36) ──────────────────────────────┴─→ release（仅 push main）
+```
+
+- `quality`：解析 runner 自带 SDK（写 `local.properties` 的 `sdk.dir`）→ `./gradlew --version` → `:app:lintDebug` → `:app:testDebugUnitTest` → 打印 Lint 严重度/规则统计与 `tests=/skipped=/failures=/errors=` → 上传 `quality-reports`。
+- `build`：`secrets.KEYSTORE_BASE64` 解到 `$RUNNER_TEMP/hello-release.keystore`（不进工作区）→ `assembleDebug` → `assembleRelease` → `python3 .github/scripts/check_about_assets.py <release apk>` → 清理 keystore → `aapt2 dump badging` 留证 → 上传 `apks`。
+- `release-smoke`：`needs: [build]` → 下载 `apks` → 放开 `/dev/kvm` → 模拟器 **API 35** 执行 `release_smoke.sh` → 上传 `release-smoke/` 截图。
+- `instrumented`：矩阵 **API 35 / 36**，`fail-fast: false`；放开 KVM → 模拟器执行 `run_webdav_e2e.sh`；脚本内先起 8080（标准 WebDAV）与 8081（`--nutstore`）两台桩服务器，再 `settings put secure show_ime_with_hard_keyboard 1`，然后 `./gradlew :app:connectedDebugAndroidTest` 并传四个 instrumentation 参数（`webdavUrl` / `webdavControlUrl` / `webdavNutstoreUrl` / `webdavNutstoreControlUrl`，模拟器侧均为 `10.0.2.2`）；随后打印两台桩的请求日志、`adb pull` 测试自拍截图、补拍顶栏与「高刘海」截图、`uiautomator` 走查关于页截图、导出同步相关 logcat。
+- `release`：`if: github.event_name == 'push' && github.ref == 'refs/heads/main'`，`needs: [quality, build, instrumented, release-smoke]`；用 `sed` 从 `gradle.properties` 读出 `versionName`/`versionCode`，tag=`v<versionName>`，标题 `HelloWidget v<versionName>`；先 `apksigner verify --print-certs` 确认签名（**不看** `META-INF/CERT*`），再 `softprops/action-gh-release` 上传 `dist/**/*.apk`，`generate_release_notes` 与 `make_latest` 均开启。
+- 关于页生成链：`README.md` + `LICENSE` + `THIRD_PARTY_NOTICES.md` + `PRIVACY.md` → `GenerateAboutAssets` → `tools/md2html.py` → `build/generated/aboutAssets/<variant>/` → `mergeAssets` → APK 内 `assets/readme.html`、`assets/readme.md`。
+
+## 依赖
+
+- 仓库源：`settings.gradle.kts` 用 `RepositoriesMode.FAIL_ON_PROJECT_REPOS`，仅 `google()` + `mavenCentral()`（插件仓库另加 `gradlePluginPortal()`）。
+- 运行时依赖（全部内联版本）：`appcompat 1.8.0`、`datastore-core 1.2.1`、`lifecycle-runtime-ktx 2.11.0`、`activity-ktx 1.13.0`、`core-ktx 1.18.0`、`okhttp 5.4.0`。
+- 测试依赖：`junit 4.13.2`、`robolectric 4.17`、`androidx.test.ext:junit 1.3.0`、`androidx.test:runner 1.7.0`。
+- 构建机外部依赖：`python3`（生成关于页；`GenerateAboutAssets` 的 `ProcessBuilder` 硬编码 `python3`）、`aapt2`（门禁脚本从 `ANDROID_HOME` 的 build-tools 里找）。
+- 版本上限硬约束：`core-ktx 1.19.x` 与 `okhttp-android 5.5.x` 的 AAR 元数据要求 `minCompileSdk=37`，本项目卡在 36。
+
+## 不变量与坑
+
+- 版本号只改 `gradle.properties` 两行；不要手建 tag、不要手改 Release。
+- 不要给 `app/build.gradle.kts` 加 Kotlin 插件或 `kotlinOptions{}`——AGP 9 内置 Kotlin 与其新 DSL 不兼容。
+- 不要开启 `android.enableJetifier`（会改写第三方字节码，遇 Java 21 class 直接崩）。
+- `app/src/main/assets/` **不存在**：`readme.html` / `readme.md` 是构建产物，不得手写、不得提交。
+- AGP 9 的生成资产必须走 `variant.sources.assets?.addGeneratedSourceDirectory(...)`；旧的 `android.sourceSets` 不接受 Provider。
+- 签名是**条件启用**：`HELLOWIDGET_KEYSTORE`（或根目录 `hello-release.keystore`）+ `KEYSTORE_PASSWORD` + `KEY_ALIAS` + `KEY_PASSWORD` 四者齐备才设 `signingConfig`，否则产出未签名包。
+- fork PR 的未签名包：`release_smoke.sh` 用 `apksigner verify` 判定后跳过（exit 0），`release` job 不在 PR 上运行，所以不会因此变红。
+- `release_smoke.sh` 的「跳过」判据与 `release` job 的「必须有签名包」判据必须一致，都基于 `apksigner`，不能看 `META-INF/CERT*`（minSdk 24 起 AGP 关闭 v1 签名）。
+- `android-emulator-runner` 的 `enable-hw-keyboard: false` 是空操作；软键盘真正靠脚本里的 `show_ime_with_hard_keyboard 1`。
+- 仪器化跑的是 **debug** 包，发布的是 **release** 包（R8 + 资源收缩）；`release-smoke` 因此不可省略。
+- `check_about_assets.py` 的阈值与 `AboutInstrumentedTest` 的断言是两套独立检查（APK 层 + 设备层），改一处要同步另一处。
+- `md2html.py` 自检失败会让 `GenerateAboutAssets` 抛 `GradleException`，即 `assembleRelease` 直接失败。
+
+## 已知问题 / 待验证
+
+已知问题（均有代码注释 / CHANGELOG「边界」出处）：
+
+- `release_smoke.sh` 顶部注释明写「已知不覆盖：桌面小组件的 RemoteViews 真实渲染（需要真实 launcher 宿主，留作后续）」。
+- 关于页是**构建时快照**：README / 许可证 / 隐私声明改动后必须重新构建发版才进入 APK（CHANGELOG v8.6.0「边界」）。
+- README 顶部的远程徽章在构建期被 `md2html.py` 删除，关于页里看不到图（同上：无网络权限，保留会变成碎图）。
+- `md2html.py` 只覆盖注释里列出的语法子集，遇到不支持的 Markdown 是**静默跳过**；真正的兜底是它的计数自检（h2 / 代码块 / 表格行）。
+- 无版本目录（`gradle/libs.versions.toml` 不存在），依赖版本内联在 `app/build.gradle.kts`；升级时只能靠人工核对 `minCompileSdk`。
+
+待验证（写清验什么、怎么验）：
+
+- **release 包在 API 36 的表现**：`release-smoke` 的 `api-level` 固定为 35。验法：给该 job 加 36 腿并跑一次 `main` push，看 `release_smoke.sh` 的进程存活与崩溃检查是否同样通过。
+- **`check_about_assets.py` 选中的 aapt2 版本**：`find_aapt2()` 取 `sorted(glob("build-tools/*/aapt2"))[-1]`，是字符串排序而非版本排序。验法：在同时装有 9.x 与 36.x build-tools 的 runner 上打印选中的路径，确认不是旧版本。
+- **`versionCode` 单调性 / tag 冲突**：`release` job 直接从 `gradle.properties` 派生 tag，不比对上一版 Release。验法：对比相邻两次 Release 的 `versionCode` 与 tag 列表，确认没有回退或重名。
+- **`release_smoke.sh` 的固定 `sleep 6`**：验法：在慢 runner 上观察是否出现「进程存活但首帧未完成」的误判，以及 DataStore 初始化是否已经落定。
+- **`GenerateAboutAssets` 的 `python3` 依赖**：验法：看 CI 日志里 `md2html.py` 输出的 `h2/code/table_rows` 计数是否与上一版一致；本机不允许构建，只能由 CI 提供证据。

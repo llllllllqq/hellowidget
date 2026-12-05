@@ -1,0 +1,75 @@
+# app/widget Decisions
+
+> 快照，真相源是 git 历史与 `CHANGELOG.md`。新决策追加，不改写历史。
+> Last distilled: 2026-12-05 (HEAD = fb91ff3)
+
+## 约束索引
+
+- **D1** — 根容器 `widget_root` 承接点击，`ListView` 用 `wrap_content`；绝不把列表项撑到宿主高度（v8.5.0）
+- **D2** — 尺寸契约：默认 4×3、可缩放到 2×1，`minWidth/minHeight` 与 `targetCell*` 同时给（v8.5.1）
+- **D3** — 字号先在应用进程按 SP 算成 px，再以 `COMPLEX_UNIT_PX` 下发（v8.6.1）
+- **D4** — 监听 `MY_PACKAGE_REPLACED`，应用更新后主动刷新 RemoteViews（v8.6.1）
+- **D5** — 读盘失败显示「内容读取失败」，不显示空白（v8.4.0）
+- **D6** — 整段内容作为单条列表项渲染，靠 `ListView` 原生滚动（v3.0）
+
+## 详细
+
+### D1: 点击交给根容器，列表项按内容高度
+
+- **What**：`widget_layout.xml` 根是 `FrameLayout`（`widget_root`），`ListView` 为 `wrap_content`；根容器 `setOnClickPendingIntent` 打开应用，列表项通过 `setPendingIntentTemplate` + `setOnClickFillInIntent` 承接点击。
+- **Why**：旧方案把唯一列表项撑到「宿主报告高度 − 防误触余量」，item 高度变成估算值的函数；估算值大于可视高度时短内容多出 1px 滚动余量，出现 v5.8「短内容误滚动半行」。改成根容器接点击后，空白区域天然可点，估算、余量、`onAppWidgetOptionsChanged` 重算全部删除（v8.5.0）。
+- **Alternatives**：继续调余量参数；把 ListView `match_parent` 并让列表自己处理空白点击；在列表项里加一个透明 footer。前者是误差补偿，第二种会让根容器收不到空白区域点击，第三种仍依赖高度计算。
+- **Chosen**：根容器点击 + `wrap_content` 列表。
+- **Tradeoffs**：列表不再铺满小组件，视觉上依赖背景色/根容器；点击语义分成两个 PendingIntent（root 与 item 的 requestCode 不同）。
+- **Watch out**：**绝不能对 `ListView` 调 `setOnClickPendingIntent`** —— 部分桌面（含 MIUI）会因此让整个小组件加载失败；`ListView` 不能改成 `match_parent`。
+- **Source**：v8.5.0 `b2c2780`、`widget_layout.xml` 顶部注释
+
+### D2: 尺寸契约 4×3 / 2×1
+
+- **What**：`widget_info.xml` 同时声明 `minWidth=250dp` / `minHeight=180dp`（旧系统折算 4×3）、`targetCellWidth=4` / `targetCellHeight=3`（API 31+）、`minResizeWidth=110dp` / `minResizeHeight=40dp`（下限 2×1）、`resizeMode=horizontal|vertical`。
+- **Why**：API 31+ 只读 `targetCell*`，API ≤30 只认 `minWidth/minHeight`；旧值还是 v2.0 单行 TextView 时代的 180dp/100dp（约 3×2），导致新旧系统默认尺寸不一致。v8.5.1 按官方折算表（n 格 ≈ 70n − 30dp）对齐到 4×3，并把可缩放下限放开到 2×1。
+- **Alternatives**：只写 `targetCell*`（旧系统回到 3×2）；只写 `minWidth/minHeight`（新系统默认不确定）；把默认改成 3×2（与当时的 4×3 现状不符）。
+- **Chosen**：两组属性都写，`tools:ignore="UnusedAttribute"` 说明旧平台会忽略未知属性。
+- **Tradeoffs**：`minResize*` 若不声明，下限会默认等于 `minWidth/minHeight`，旧系统再也缩不小；实际像素尺寸仍由桌面格子大小决定，不同设备有出入。
+- **Watch out**：这些值只影响「默认多大 / 能拖多小」，不影响渲染正确性；launcher 行为无法在 CI 验证，改完必须在桌面拖一下验收。
+- **Source**：v8.5.1 `f60cc23`、`widget_info.xml` 顶部注释
+
+### D3: 字号按 px 下发
+
+- **What**：`TextWidgetService` 用 `TypedValue.applyDimension(COMPLEX_UNIT_SP, WidgetSettings.fontSp(context), context.resources.displayMetrics)` 算成 px，再 `setTextViewTextSize(..., COMPLEX_UNIT_PX, fontPx)`。
+- **Why**：`RemoteViews.setFloat("setTextSize", 17f)` 会在**桌面进程**按桌面的 `scaledDensity/density` 解释，桌面与应用的字体缩放/密度不一致时，同一个 17sp 会显示成不同大小（HyperOS 等自有桌面常见）。用户反馈升级后设置仍是 17sp、小组件却变小，`font_scale=1.0` 排除了系统字体缩放，但排除不了进程间 density 差异（v8.6.1）。
+- **Alternatives**：继续传 SP；在设置页把 17sp 映射成 19sp（治标且随设备漂移）；把字号写死成 dp（失去无障碍字体缩放）。
+- **Chosen**：应用进程算 px，RemoteViews 只收物理像素。
+- **Tradeoffs**：系统字体缩放变化后，RemoteViews 不会自动重算 px；需要一次刷新（保存内容/改设置/包更新）才生效。
+- **Watch out**：不要改回 `setFloat("setTextSize")`；`WidgetBehaviourTest.factory_appliesConfiguredFontSizeAsExactPixels` 是回归锚点。
+- **Source**：v8.6.1 `3e1a178`、`fb91ff3`
+
+### D4: 应用更新后主动刷新
+
+- **What**：`WidgetUpdateReceiver` 监听 `ACTION_MY_PACKAGE_REPLACED`，收到后调用 `TextWidgetProvider.updateWidgets(applicationContext)`。
+- **Why**：包被替换后，部分桌面会保留旧 RemoteViews（或按 XML 默认 14sp 重新 inflate），直到下一次显式更新/缩放才重新读设置；用户会看到「设置里还是 17sp，小组件却变小」，把设置改成另一个值才恢复（v8.6.1）。
+- **Alternatives**：靠 `updatePeriodMillis` 轮询（费电且最小 30 分钟）；靠用户改设置触发；在 `BOOT_COMPLETED` 刷新（更新后不一定重启）。
+- **Chosen**：系统发出的包替换广播，零权限、只刷新一次。
+- **Tradeoffs**：只覆盖「应用更新」这一种场景；系统字体缩放/桌面重启仍可能显示旧值，直到下一次刷新。
+- **Watch out**：不需要新权限；receiver `exported=false`，`MY_PACKAGE_REPLACED` 仍由系统投递。
+- **Source**：v8.6.1 `3e1a178`、`WidgetUpdateReceiver.kt` KDoc
+
+### D5: 读盘失败显示明确提示
+
+- **What**：`TextWidgetFactory.reload()` 在 `ContentRead.Failed` 时把内容设为 `widget_read_failed` 文案；成功但空白时显示 `widget_empty_hint`。
+- **Why**：旧实现把读失败当空内容，小组件显示空白，用户会以为内容丢了，随后可能在编辑页覆盖磁盘上的唯一副本（v8.4.0）。
+- **Alternatives**：显示空白；显示上次缓存内容（要维护第二份状态，且可能过期）；显示错误对话框（小组件里没有对话框）。
+- **Chosen**：一条明确的失败文案，等下次 `notifyAppWidgetViewDataChanged` 再重试。
+- **Tradeoffs**：失败期间看不到内容；没有主动重试按钮。
+- **Watch out**：`ContentStore.read()`（失败返回 `""`）不能用在小组件路径；必须用 `readResult()`。
+- **Source**：v8.4.0 `d74d2fb`
+
+### D6: 单条列表项 + 原生滚动
+
+- **What**：`TextWidgetService.TextWidgetFactory.getCount()` 恒为 1；整段文本放进一个 `TextView`，`ListView` 负责上下滚动。
+- **Why**：v3.0 把小组件改成可滚动列表；整段文本作为一项可以保留原始换行、软换行与行高，不需要自己分行或分页。
+- **Alternatives**：按行拆成多条 item（行高/换行处理复杂，且滚动位置语义改变）；固定高度 + 手动分页（要处理字号/宽度变化）。
+- **Chosen**：单条 + 原生滚动。
+- **Tradeoffs**：内容很长时单个 item 很高，列表的滚动惯性/定位由框架决定；没有「跳到顶部」等交互。
+- **Watch out**：`getViewTypeCount()` 必须与实际类型一致；`hasStableIds=false` 是该实现的现状，不要为了「优化」随意改。
+- **Source**：v3.0、`TextWidgetService.kt` KDoc

@@ -8,6 +8,23 @@
 
 ---
 
+## 0. 知识层与阅读顺序（先读这里）
+
+本仓库把「AI 的记忆」放在 `.agents/`，与产品代码解耦：`MODULES.md` 是模块索引，`maps/` 是「现在如何运作」，`decisions/` 是「为什么这样设计」。`AGENTS.md` 只保留硬规则；事实与取舍不在这里重复。
+
+**任何改动前：**
+
+1. 查 [`.agents/MODULES.md`](.agents/MODULES.md)，把要动的文件映射到模块 ID；
+2. 只读对应模块的 `maps/<id>.md` 与 `decisions/<id>.md`，**不要**加载无关模块；
+3. 地图答不出具体问题时才展开源码，问题答完即停；
+4. 对要改的文件跑 `git log --oneline -10 -- <path>`，必要时看提交里的 `MODULE:` 决策块。
+
+**完成任务后：** 行为变了就刷新地图（按 `.agents/skills/map-module/SKILL.md`）；设计取舍变了就追加决策（`distill-module`）；非琐碎提交按 `commit-context` 写 `MODULE:` 决策块。地图过期又没时间刷新时，必须在回复与提交里明确说「地图已过期」，不要假装它还是准的。
+
+`.agents/skills/` 下的三个技能已能被 DSH 自动发现（2026-12-05 实测）；其他 agent 工具不保证自动注册，按路径读取即可。
+
+---
+
 ## 1. 项目速览
 
 | 项 | 值 |
@@ -17,7 +34,7 @@
 | 工具链 | AGP **9.4.1**（内置 Kotlin / KGP 2.2.10）、Gradle **9.6.0**（wrapper 固定）、CI 用 **JDK 21**、字节码目标 **17** |
 | SDK | compileSdk **36** / targetSdk **36** / minSdk **24** |
 | 网络 | 运行时唯一网络库 **OkHttp 5.4.0**，全部在 `app/src/main/java/moe/hellowidget/sync/` |
-| 存储 | 正文：DataStore（`filesDir/datastore`）+ CRC32；配置：`hello_prefs`（SharedPreferences） |
+| 存储 | 正文：DataStore（`filesDir/user_content.dat`）+ CRC32；配置：`hello_prefs`（SharedPreferences） |
 | 版本号 | **唯一来源** `gradle.properties` 的 `hellowidget.versionName` / `hellowidget.versionCode` |
 | 发版 | push `main` → GitHub Actions 自动构建 + 发布 GitHub Release（tag 由 versionName 派生） |
 | 许可证 | **MIT**。设计上参考过 GPL-3.0 项目（Fossify Notes），但**不得复制其代码/资源/文案** |
@@ -131,7 +148,7 @@ gh run view <run-id> --json status,conclusion,url,jobs \
 1. **版本号**：`gradle.properties` 的 `versionName` 升版、`versionCode` +1（用户指定时以用户为准）。
 2. **CHANGELOG.md 顶部新增一条**，必须包含：**起因**（用户要求 / 真机证据 / CI 失败 / 审计发现）、**改动**、**证据**（CI run id、`tests=...`、真机截图/日志结论）、**边界**（做不到的、需用户真机验收的、刻意没做的）。格式沿用现有条目的 ①②③ 编号与加粗结论。
 3. **README.md**：顶部「当前版本」、版本历史首条、受影响的特性行、以及任何已过时的说明。
-4. **同步周边文档/注释**：相关 KDoc、XML 顶部注释（如 `widget_info.xml` 的尺寸契约）、`THIRD_PARTY_NOTICES.md`（若涉及新资源）。
+4. **同步周边文档/注释**：相关 KDoc、XML 顶部注释（如 `widget_info.xml` 的尺寸契约）、`THIRD_PARTY_NOTICES.md`（若涉及新资源）、`.agents/maps/` 与 `.agents/decisions/`（行为或取舍变了就必须动）。
 5. **push `main`**，确认 Release `vX.Y.Z` 为 Latest；把 APK 下载到 `.qa-tmp/`（**不要 `/tmp`**）做只读校验：
    ```bash
    aapt2 dump badging app-release.apk | head          # versionCode/versionName/targetSdk
@@ -237,9 +254,28 @@ gh run view <run-id> --json status,conclusion,url,jobs \
 | `app/src/main/java/moe/hellowidget/sync/TlsPinning.kt` | TOFU 证书固定（安全关键） |
 | `app/src/main/java/moe/hellowidget/ContentStore.kt` | 正文存储与损坏恢复 |
 | `app/src/main/java/moe/hellowidget/TextWidgetProvider.kt` / `TextWidgetService.kt` | 小组件 |
-| `DATA_PATH_AUDIT_V8.3.0.md`、`*_REPORT.md` | 历史审计与专项报告（结论与边界） |
+| `docs/reports/` | 历史审计与专项报告（**冻结**，结论与边界；路径在 v8.6.1 后归档到此） |
+| `.agents/MODULES.md` | 模块索引（所有 map / decision / `MODULE:` 的唯一 ID 来源） |
+| `.agents/maps/` | 模块现状快照（改代码前先读相关模块） |
+| `.agents/decisions/` | 模块决策快照（为什么这样设计、代价与风险） |
+| `.agents/skills/` | 维护知识层的三个技能（DSH 可自动发现） |
+| `docs/README.md` | 文档总索引（用户文档 / 开发文档 / 历史报告） |
 | `app/src/test/` / `app/src/androidTest/` | JVM（Robolectric）/ 仪器化测试 |
 | `.android-user/`、`.qa-tmp/` | 工具缓存与中间产物（**gitignored，不要提交**；也**不要**改用 `/tmp`） |
+
+---
+
+## 13. 知识层维护（`.agents/`）
+
+结构：`MODULES.md` 是索引；`maps/<id>.md` 是现状；`decisions/<id>.md` 是取舍；`skills/` 是操作手册。三者与产品代码解耦，**不参与编译**。
+
+- **行为变化** → 刷新对应地图。只做定点刷新时写 `Maintained: <日期>` 并注明「未全量复核」，不要改 `Verified` 假装全量复核过。
+- **设计取舍变化** → 追加决策快照；替代旧决策时写 `SUPERSEDES`，**不改写旧条目**。
+- **地图规则**：不写 `path:line` 行号；不写版本演进史；「已知问题」只写代码注释/TODO/测试/CHANGELOG「边界」里明确存在的；单份地图 ≤ ~40 KB / 500 行，超了拆模块而不是压缩到失真。
+- **提交**：非琐碎改动按 `.agents/skills/commit-context/SKILL.md` 在提交正文写 `MODULE:` / `WHY` / `ALTERNATIVES` / `CHOSEN` / `TRADEOFFS` / `RISKS`；纯 typo/注释/≤5 行改动可省略。
+- **地图过期**：必须在回复与提交里明确写「地图已过期」，不能假装它还是准的。
+- **冲突处理**：硬规则以本文件为准；模块事实以 `maps/` 为准，但**代码与地图冲突时以代码为准**，并立即刷新地图、在提交里说明旧断言错在哪。
+- **登记**：新增/合并/拆分模块必须同步改 `MODULES.md` 与本文件 §12/§13。
 
 ---
 
