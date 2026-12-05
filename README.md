@@ -43,7 +43,7 @@
 
 ## 云编译（GitHub Actions）
 
-push `main` / `qa/**` 或手动触发，依次运行：
+push `main` / `qa/**`、PR 或手动触发，依次运行：
 
 1. `quality`：Lint + JVM 单测（Robolectric）+ 知识层/提交自检
 2. `build`：debug/release APK + 关于页 assets / Manifest 门禁
