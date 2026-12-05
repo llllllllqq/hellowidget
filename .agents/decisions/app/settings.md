@@ -21,7 +21,7 @@
 - **Why**：用户要求仿照另一个 app 的关于页，但入口放在设置页最底部；关于页必须在无网络时也能看，且不能引入新的 Markdown 依赖（v8.6.0）。构建期生成可以把「文档版本」与「APK 版本」绑定，避免运行时抓取 GitHub 带来的网络、限流、隐私与内容漂移。
 - **Alternatives**：运行时从 GitHub 抓 README（离线不可用、增加网络路径）；在 APK 里放原始 Markdown 运行时解析（需要新依赖或自己写解析器）；只放纯文本 README（排版差、链接不可用）。
 - **Chosen**：纯 Python 标准库转换器 + Gradle 任务，产物通过 AGP 9 变体 API 挂进 assets。
-- **Tradeoffs**：关于页内容只在下次构建时更新；只包含中文文档；`python3` 成为构建前置；APK 增加约 96KB 未压缩资源（HTML 61.6KB + Markdown 34.8KB，打包后会压缩）。
+- **Tradeoffs**：关于页内容只在下次构建时更新；只包含中文文档；`python3` 成为构建前置；APK 增加约 100KB 未压缩资源（v8.6.2 实测 HTML 62.7KB + Markdown 37.2KB，打包后会压缩）。
 - **Watch out**：`assets/` 下没有源文件，`readme.html` / `readme.md` 是**构建产物**，不要手改、不要提交；`md2html.py` 会自检标题/代码块/表格数量并拒绝 `<img>`/`<script>`。
 - **Source**：v8.6.0 `e6a1091`、`app/build.gradle.kts` 的 `GenerateAboutAssets`
 

@@ -68,13 +68,13 @@
 
 ### D6: 只在 main 发布，tag 由版本号派生
 
-- **What**：`release` job 的 `if` 是 `github.event_name == 'push' && github.ref == 'refs/heads/main'`；tag = `v<versionName>`，Release 标题/说明由 CI 生成；`qa/**` 分支只验证不发版。
+- **What**：`release` job 的 `if` 是 `github.event_name == 'push' && github.ref == 'refs/heads/main'`；tag = `v<versionName>`，Release 标题/说明由 CI 生成；`qa/**` 分支只验证不发版。默认一个版本号只发布一次；用户明确要求时可复用同一 tag 重发（2026-12-05 结构整理），由 CI 更新同一个 Release 的资产。
 - **Why**：防止在测试分支误发版；tag 与 APK 元数据同源，避免手工建错 tag。
 - **Alternatives**：手动 `gh release create`（易漂移）；每个分支都发（tag 冲突）；用 `workflow_dispatch` 手动发布（可保留，但不是主路径）。
 - **Chosen**：main push 自动发布。
 - **Tradeoffs**：合并到 main 即发布，没有「再确认一次」的闸门；发版前必须确保 CHANGELOG/README 已更新。
-- **Watch out**：不要在 main 上推 docs-only 提交而不升版本号——会触发一次重复 tag 的发布尝试；结构/文档改动走 `qa/**` 分支验证后再合并。
-- **Source**：`.github/workflows/build.yml`、`AGENTS.md` §4/§5
+- **Watch out**：默认不要在 main 上推 docs-only 提交而不升版本号——会触发一次重复 tag 的发布尝试；结构/文档改动先走 `qa/**` 验证。只有用户明确要求「重复发布最新版」时才这样做，并且要说明这不是常规发版流程。
+- **Source**：`.github/workflows/build.yml`、`AGENTS.md` §4/§5、2026-12-05 用户要求重复发布 v8.6.2
 
 ### D7: 三层测试与 release 冒烟
 
