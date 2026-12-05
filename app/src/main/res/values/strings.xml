@@ -41,6 +41,8 @@
     <!-- v8.6.0：设置页底部的关于页入口与关于页 -->
     <string name="about_entry">关于 / 帮助</string>
     <string name="about_title">关于</string>
+    <!-- v8.6.2：仓库地址固定显示在关于页第一行；URL 本身不翻译，两份文件保持同名条目 -->
+    <string name="about_repo_url">https://github.com/llllllllqq/hellowidget</string>
     <string name="about_version">%1$s  %2$s（%3$d）</string>
     <string name="about_source">构建时快照：README、MIT License、第三方许可与隐私声明。关于页不会联网。</string>
     <string name="about_load_failed">无法加载关于页内容</string>

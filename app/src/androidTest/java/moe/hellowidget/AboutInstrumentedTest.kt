@@ -17,12 +17,13 @@ import org.junit.runner.RunWith
 /**
  * v8.6.0 关于页的真实设备级回归。
  *
- * 覆盖三件事：
+ * 覆盖四件事：
  *  1. 设置页最底部的问号按钮确实存在、在「恢复默认设置」下方，点击能进入 AboutActivity；
  *     返回后 AboutActivity 离开（回到设置页）；
  *  2. APK 里的构建期资源完整、离线：readme.html 足够大，含 MIT/Apache/隐私锚点，
  *     不含 img/script；readme.md 兜底文件存在；
- *  3. 关于页顶栏确实是 56dp，版本行确实显示当前安装包的 versionName。
+ *  3. 关于页顶栏确实是 56dp，版本行确实显示当前安装包的 versionName；
+ *  4. v8.6.2：仓库链接在页面第一行（版本行之上），文本就是仓库 URL 且可点击。
  */
 @RunWith(AndroidJUnit4::class)
 class AboutInstrumentedTest {
@@ -108,6 +109,36 @@ class AboutInstrumentedTest {
                 assertTrue(
                     "版本行必须显示当前 versionName（显示=$shown，期望包含=$versionName）",
                     shown.contains(versionName!!)
+                )
+            }
+        }
+    }
+
+    /**
+     * v8.6.2：仓库地址必须是关于页的**第一行**（版本行之上），文本就是仓库 URL。
+     *
+     * 不点击它：点击走 `ACTION_VIEW`，模拟器里有没有浏览器、弹出哪个界面都不稳定；
+     * 这里只钉用户可见的契约「位置 + 内容 + 可点击」，真正打开浏览器属系统行为。
+     */
+    @Test
+    fun aboutPage_repoLink_isFirstRow_andPointsToRepository() {
+        ActivityScenario.launch(AboutActivity::class.java).use { scenario ->
+            InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+            scenario.onActivity { activity ->
+                val repo = activity.findViewById<TextView>(R.id.about_repo)
+                val version = activity.findViewById<TextView>(R.id.about_version)
+                assertNotNull("关于页必须有仓库链接行", repo)
+
+                val text = repo.text.toString()
+                assertTrue(
+                    "链接文本必须是仓库地址（实际=$text）",
+                    text.startsWith("https://github.com/llllllllqq/hellowidget")
+                )
+                assertTrue("仓库链接必须可点击", repo.isClickable)
+                assertTrue(
+                    "仓库链接必须在版本行之上，也就是页面第一行" +
+                        "（repo.top=${repo.top}，version.top=${version.top}）",
+                    repo.height > 0 && version.height > 0 && repo.top < version.top
                 )
             }
         }

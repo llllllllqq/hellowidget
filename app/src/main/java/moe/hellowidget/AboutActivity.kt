@@ -35,6 +35,9 @@ import java.util.Locale
  *  - `blockNetworkLoads = true`，HTML 里也已经删除了所有图片；
  *  - 只有 http(s)/mailto 链接交给系统浏览器，其余 scheme 一律拦截。
  *
+ * v8.6.2：页面第一行是仓库地址（`about_repo`，用户要求），点击走与 WebView 内链接
+ * **同一个** `openExternal()` —— 两处若各写一套，放行规则迟早会分叉（一处能开、一处静默）。
+ *
  * 不使用 BuildConfig 读版本（很多工程默认关闭 buildConfig）：版本号来自 PackageManager。
  * 不写 configChanges：深浅色切换时 Activity 重建，WebView 重新加载并按新主题着色。
  */
@@ -50,6 +53,7 @@ class AboutActivity : AppCompatActivity() {
         setContentView(binding.root)
         applySystemBarInsets(binding.root)
         setupToolbar()
+        setupRepoLink()
         showVersion()
         showContent()
     }
@@ -74,6 +78,27 @@ class AboutActivity : AppCompatActivity() {
         val textColor = ContextCompat.getColor(this, R.color.settings_text)
         binding.aboutToolbar.navigationIcon?.let { DrawableCompat.setTint(it, textColor) }
         binding.aboutToolbar.setNavigationOnClickListener { finish() }
+    }
+
+    /**
+     * 仓库地址（v8.6.2）：固定放在页面最上方，点击交给系统浏览器。
+     *
+     * 文本就是 `about_repo_url` 里的 URL 本身，不在这里拼字符串 —— 两种语言看到的是同一个地址。
+     * 兜底也是 `openExternal()`：没有浏览器时弹 `about_no_browser`，与 WebView 链接一致。
+     */
+    private fun setupRepoLink() {
+        binding.aboutRepo.setOnClickListener {
+            openExternal(Uri.parse(getString(R.string.about_repo_url)))
+        }
+    }
+
+    /** 唯一的外链出口：http(s)/mailto 交给系统浏览器；没有可用应用时提示，绝不静默。 */
+    private fun openExternal(uri: Uri) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, uri))
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(this, R.string.about_no_browser, Toast.LENGTH_SHORT).show()
+        }
     }
 
     /** 版本行：应用名 + versionName + versionCode；必须来自已安装包，而不是 BuildConfig。 */
@@ -180,15 +205,7 @@ class AboutActivity : AppCompatActivity() {
             return when (uri.scheme?.lowercase(Locale.US)) {
                 null, "about", "data" -> false
                 "http", "https", "mailto" -> {
-                    try {
-                        startActivity(Intent(Intent.ACTION_VIEW, uri))
-                    } catch (_: ActivityNotFoundException) {
-                        Toast.makeText(
-                            this@AboutActivity,
-                            R.string.about_no_browser,
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    }
+                    openExternal(uri)
                     true
                 }
 

@@ -45,6 +45,8 @@
     <!-- v8.6.0: About entry at the bottom of Settings + About page -->
     <string name="about_entry">About / Help</string>
     <string name="about_title">About</string>
+    <!-- v8.6.2: repository URL pinned as the first row of the About page (not localized) -->
+    <string name="about_repo_url">https://github.com/llllllllqq/hellowidget</string>
     <string name="about_version">%1$s  %2$s (%3$d)</string>
     <string name="about_source">Build-time snapshot: README, MIT License, third-party notices and privacy statement. This page never goes online.</string>
     <string name="about_load_failed">Could not load the About content</string>

@@ -4,6 +4,10 @@
 
     顶栏固定 56dp（与编辑页/设置页同一契约），返回箭头由 AppCompat 主题提供；
     版本行由 PackageManager 在运行时填充；其余空间全部给 WebView/TextView 容器。
+
+    v8.6.2：仓库地址作为页面**第一行**（版本行之上，用户要求），颜色用 about_link，
+    与 WebView 内的外部链接同一套放行规则（AboutActivity.openExternal）；
+    链接文本就是 URL 本身，不额外拼「GitHub」字样，避免再造一条需要翻译的文案。
 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
@@ -23,11 +27,26 @@
         app:titleTextColor="@color/settings_text" />
 
     <TextView
+        android:id="@+id/about_repo"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="?attr/selectableItemBackground"
+        android:clickable="true"
+        android:focusable="true"
+        android:paddingStart="18dp"
+        android:paddingTop="12dp"
+        android:paddingEnd="18dp"
+        android:paddingBottom="2dp"
+        android:text="@string/about_repo_url"
+        android:textColor="@color/about_link"
+        android:textSize="14sp" />
+
+    <TextView
         android:id="@+id/about_version"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:paddingStart="18dp"
-        android:paddingTop="12dp"
+        android:paddingTop="2dp"
         android:paddingEnd="18dp"
         android:textColor="@color/settings_text"
         android:textSize="16sp"
