@@ -45,7 +45,7 @@
 
 push `main` / `qa/**` 或手动触发，依次运行：
 
-1. `quality`：Lint + JVM 单测（Robolectric）
+1. `quality`：Lint + JVM 单测（Robolectric）+ 知识层/提交自检
 2. `build`：debug/release APK + 关于页 assets / Manifest 门禁
 3. `instrumented`：API 35 / 36 模拟器（含 WebDAV 端到端）
 4. `release-smoke`：把 release 包装进模拟器启动一次
@@ -83,7 +83,7 @@ hellowidget/
 ├── docs/           # 文档索引 + reports/ 冻结的历史专项报告
 ├── app/            # Android 应用（src/main、test、androidTest）
 ├── .github/        # CI workflow 与 WebDAV 桩 / 冒烟脚本
-├── tools/          # 构建期 Markdown → HTML（关于页）
+├── tools/          # 构建期 md2html + 知识层 / 提交自检脚本
 ├── AGENTS.md       # agent 硬规则
 ├── CHANGELOG.md    # 完整历史（起因 / 证据 / 边界）
 ├── README.md       # 本文件

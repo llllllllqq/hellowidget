@@ -52,8 +52,8 @@
 
 ### `build`
 
-- **路径**：`build.gradle.kts`、`app/build.gradle.kts`、`settings.gradle.kts`、`gradle.properties`、`gradle/`、`.github/workflows/build.yml`、`.github/scripts/`、`tools/md2html.py`
-- **职责**：工具链与依赖；版本号唯一来源（`gradle.properties`）；关于页构建期资产生成；CI 的 quality / build / instrumented / release-smoke / release 流水线；APK 资产与 Manifest 门禁；release 签名与冒烟。
+- **路径**：`build.gradle.kts`、`app/build.gradle.kts`、`settings.gradle.kts`、`gradle.properties`、`gradle/`、`.github/workflows/build.yml`、`.github/scripts/`、`tools/*.py`
+- **职责**：工具链与依赖；版本号唯一来源（`gradle.properties`）；关于页构建期资产生成；CI 的 quality / build / instrumented / release-smoke / release 流水线；知识层/提交自检（`check_knowledge.py` / `check_commits.py`）；APK 资产与 Manifest 门禁；release 签名与冒烟。
 - **文档**：[map](maps/build.md) · [decisions](decisions/build.md)
 
 ### `qa`

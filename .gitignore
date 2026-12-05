@@ -1,18 +1,33 @@
-*.iml
-.gradle
-/local.properties
-/.idea
-.DS_Store
-/build
-/captures
-.externalNativeBuild
-.cxx
+# ---- 构建产物 ----
+/.gradle/
+# 只忽略仓库根构建目录与 app 构建目录。
+# 不要写成 `build/`：那会连带忽略 .agents/maps/build/ 这类知识目录（地图/决策），
+# 导致它们进不了仓库、CI 的 check_knowledge 读不到。
+/build/
+/app/build/
+/captures/
+.externalNativeBuild/
+.cxx/
+apk-output/
+
+# ---- 本地配置 / 密钥：绝对不要提交 ----
 local.properties
 *.keystore
 *.jks
-apk-output/
+
+# ---- IDE ----
+*.iml
+/.idea/
+.DS_Store
+
+# ---- 工具缓存 / 中间产物（不要放 /tmp） ----
 .qa-tmp/
 .android-user/
-# 本地调试产物（不要提交；放在工作区，别用 /tmp）
+
+# ---- Python 工具 ----
+__pycache__/
+*.pyc
+
+# ---- 本地调试产物 ----
 /filtered.txt
 /hellowidget.log

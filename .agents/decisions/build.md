@@ -14,6 +14,7 @@
 - **D7** — 测试分三层：JVM/Robolectric、API 35/36 仪器化、release 包冒烟；debug 绿不等于 release 可发（v8.0.0）
 - **D8** — 文档与代码同版：CHANGELOG 必写起因/证据/边界；历史条目不改写（长期约定）
 - **D9** — README 只留用户入口 + 最近三版；AGENTS 只留硬规则，环境细节移 `docs/agent-environment.md`，模块细节留 maps（2026-12-05）
+- **D10** — 知识层/提交自检接进 CI：`check_knowledge.py` + `check_commits.py`；`.gitignore` 只锚定根构建目录（2026-12-05）
 
 ## 详细
 
@@ -106,3 +107,13 @@
 - **Tradeoffs**：离线关于页不再包含完整版本历史（只保留最近三版 + 需联网的 CHANGELOG 链接）；读者查旧细节要多点一次链接；AGENTS 仍约 200 行，不是 appine 的 33 行。
 - **Watch out**：README 是 About 页构建输入，改完必须跑 `md2html.py` + CI 的 about 门禁；不要为了“更短”删掉安全不变量或汇报格式；历史条目仍不改写。
 - **Source**：2026-12-05 用户要求精简；验证以同提交的 GitHub Actions run 为准
+
+### D10: 知识层与提交自检接进 CI
+
+- **What**：新增 `tools/check_knowledge.py`（模块注册/地图/决策/技能/相对链接/地图预算）与 `tools/check_commits.py`（新提交的 `MODULE:` + 五段决策）；`quality` job 在 Lint 前跑两者；`.gitignore` 只忽略 `/build/`、`/app/build/`，并忽略 `__pycache__/`、`*.pyc`。
+- **Why**：appine 的精髓不是目录，而是“索引能被机械检查、提交必须留下取舍、CI 会红”。在此之前，地图超限、死链、孤儿文件、提交不写决策都不会被 CI 发现；hellorename 今天的 `e119796` 还证明无锚点的 `build/` 会把 `.agents/maps/build/` 一起吞掉。
+- **Alternatives**：继续靠人记得（会漂移）；直接复制 hellorename 的 `agents_check.py`（标题格式、`fable-mind`、`docs/design.md` 等要求与本仓库不同，会全红）；只做本地脚本不接 CI（等于没有约束）。
+- **Chosen**：写本仓库自己的两种格式检查 + CI `quality` gate；文档只有结构自洽能被证明，内容正确性仍以代码为准。
+- **Tradeoffs**：多两个 Python 文件与两步 CI；地图/决策写错会直接红；纯文档/`[trivial]`/≤5 行提交豁免，避免形式主义。
+- **Watch out**：`.gitignore` 绝不能写无锚点的 `build/`（会吞 `.agents/maps/build/`）；`check_commits.py` 只检查本次 `base..head`，不追溯旧历史；`__pycache__` 不要提交。
+- **Source**：2026-12-05 用户要求；hellorename `85e0f6e`（QA 自检）与 `e119796`（gitignore 教训）；本仓库 `quality` 接线

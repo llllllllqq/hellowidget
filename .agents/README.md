@@ -67,6 +67,7 @@
 - **只是修 bug / 补用例** → 至少更新地图的「已知问题 / 待验证」，把已修项移除。
 - **地图过期但没时间刷新** → 在回复和提交里明确写「地图已过期」，不要假装它还是准的。
 - **提交信息** → 非琐碎改动按 `commit-context` 技能写 `MODULE:` / `WHY` / `ALTERNATIVES` / `CHOSEN` / `TRADEOFFS` / `RISKS`。
+- **自检** → `python3 tools/check_knowledge.py`；提交前 `python3 tools/check_commits.py <base> HEAD`。两者都在 CI 的 `quality` job 里。
 
 ## 体积与新鲜度
 

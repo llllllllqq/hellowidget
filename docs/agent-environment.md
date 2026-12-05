@@ -55,6 +55,17 @@ API 行为/弃用/版本门控、Manifest 属性语义、权限、JobScheduler /
 `layout` / `screen` / `run` / `install` / `emulator` / `analyze` / `preview` 默认不用。
 `analyze` 属于只读产物检查，可用于看 APK/AAR 信息；需要真机交互的命令只在用户当轮明确要求时使用。
 
+## 仓库自检
+
+```bash
+python3 tools/check_knowledge.py          # 模块/地图/决策/技能/相对链接
+python3 tools/check_commits.py origin/main HEAD   # 新提交的决策块
+```
+
+- `check_knowledge.py` 只读文件，不联网；error 退出 1，warning 退出 0。
+- `check_commits.py` 只检查 `base..head`：merge、纯文档、`[trivial]`、净变更 ≤ 5 行豁免。
+- 两者都在 CI 的 `quality` job 里；本地先用它们，别等 CI 红。
+
 ## `gh` 与 Actions
 
 - 若 `~/.cache` 不可写导致 `gh` 报错，给命令加：

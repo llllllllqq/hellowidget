@@ -1,0 +1,256 @@
+#!/usr/bin/env python3
+"""知识层结构自检：模块注册表 / 地图 / 决策 / 技能 / 文档链接。
+
+只依赖标准库，不访问网络、不读构建产物。退出码：error 为 1，只有 warning 为 0。
+
+用法：
+    python3 tools/check_knowledge.py [--summary-file PATH]
+"""
+
+from __future__ import annotations
+
+import argparse
+import re
+import sys
+from dataclasses import dataclass, field
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+MODULES_FILE = ROOT / ".agents" / "MODULES.md"
+MAPS = ROOT / ".agents" / "maps"
+DECISIONS = ROOT / ".agents" / "decisions"
+SKILLS = ROOT / ".agents" / "skills"
+AGENTS = ROOT / "AGENTS.md"
+DOCS = ROOT / "docs"
+
+MAP_MAX_BYTES = 40 * 1024
+MAP_MAX_LINES = 500
+DECISION_MAX_BYTES = 20 * 1024
+AGENTS_MAX_LINES = 260
+
+REQUIRED_SKILLS = ("commit-context", "map-module", "distill-module")
+REQUIRED_MAP_HEADINGS = (
+    "职责",
+    "关键类型",
+    "入口",
+    "数据流",
+    "依赖",
+    "不变量与坑",
+    "已知问题",
+)
+DECISION_FIELDS = ("What", "Why", "Alternatives", "Chosen", "Tradeoffs", "Source")
+MAP_OPTIONAL = {"app/shell", "docs", "agents"}
+REQUIRED_DOCS = ("docs/README.md", "docs/agent-environment.md")
+MODULE_RE = re.compile(r"^###\s+`([a-z0-9][a-z0-9/-]*)`\s*$", re.MULTILINE)
+VERIFIED_RE = re.compile(r"^> Verified: \d{4}-\d{2}-\d{2}", re.MULTILINE)
+DISTILLED_RE = re.compile(r"^> Last distilled: \d{4}-\d{2}-\d{2}", re.MULTILINE)
+DECISION_HEADING_RE = re.compile(r"^### D(\d+):", re.MULTILINE)
+LINE_REF_RE = re.compile(
+    r"(?<![\w/.-])[\w./-]+\.(?:kt|kts|java|py|sh|xml|yml|yaml|gradle|md|properties|toml):\d+\b"
+)
+LINK_RE = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
+
+
+@dataclass
+class Report:
+    errors: list[str] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
+    modules: int = 0
+    maps: int = 0
+    decisions: int = 0
+
+    def error(self, message: str) -> None:
+        self.errors.append(message)
+
+    def warn(self, message: str) -> None:
+        self.warnings.append(message)
+
+
+def read(path: Path) -> str:
+    return path.read_text(encoding="utf-8")
+
+
+def parse_modules(report: Report) -> list[str]:
+    if not MODULES_FILE.is_file():
+        report.error("缺少 .agents/MODULES.md")
+        return []
+    ids: list[str] = []
+    seen: set[str] = set()
+    for match in MODULE_RE.finditer(read(MODULES_FILE)):
+        module_id = match.group(1)
+        if module_id in seen:
+            report.error(f"MODULES.md 模块 ID 重复: {module_id}")
+            continue
+        seen.add(module_id)
+        ids.append(module_id)
+    if not 10 <= len(ids) <= 25:
+        report.warn(f"模块数 {len(ids)} 不在建议的 10–25 范围内")
+    return ids
+
+
+def check_map(module_id: str, report: Report) -> None:
+    path = MAPS / f"{module_id}.md"
+    rel = path.relative_to(ROOT).as_posix()
+    if not path.is_file():
+        if module_id not in MAP_OPTIONAL:
+            report.error(f"模块 {module_id} 缺少地图: {rel}")
+        return
+    report.maps += 1
+    text = read(path)
+    size = len(text.encode("utf-8"))
+    if size > MAP_MAX_BYTES:
+        report.error(f"{rel} 超过 {MAP_MAX_BYTES} B（当前 {size} B），拆模块或精简")
+    lines = len(text.splitlines())
+    if lines > MAP_MAX_LINES:
+        report.error(f"{rel} 超过 {MAP_MAX_LINES} 行（当前 {lines} 行）")
+    if not re.search(rf"^#\s+{re.escape(module_id)}\s+Map\s*$", text, re.MULTILINE):
+        report.error(f"{rel} 首行应为 `# {module_id} Map`")
+    if not VERIFIED_RE.search(text):
+        report.error(f"{rel} 缺少 `> Verified: YYYY-MM-DD`")
+    if not re.search(r"\.agents/decisions/[a-z0-9/-]+\.md", text):
+        report.warn(f"{rel} 没有指向 `.agents/decisions/<module>.md`")
+    headings = [line[3:].strip() for line in text.splitlines() if line.startswith("## ")]
+    for required in REQUIRED_MAP_HEADINGS:
+        if not any(h == required or h.startswith(required) for h in headings):
+            report.error(f"{rel} 缺少二级标题 `## {required}...`")
+    hit = LINE_REF_RE.search(text)
+    if hit:
+        report.error(f"{rel} 含行号引用（会漂移）: {hit.group(0)}")
+
+
+def check_decision(module_id: str, report: Report) -> None:
+    path = DECISIONS / f"{module_id}.md"
+    if not path.is_file():
+        return
+    report.decisions += 1
+    rel = path.relative_to(ROOT).as_posix()
+    text = read(path)
+    size = len(text.encode("utf-8"))
+    if size > DECISION_MAX_BYTES:
+        report.warn(f"{rel} 超过 {DECISION_MAX_BYTES} B（当前 {size} B），考虑压缩")
+    if not re.search(rf"^#\s+{re.escape(module_id)}\s+Decisions\s*$", text, re.MULTILINE):
+        report.error(f"{rel} 首行应为 `# {module_id} Decisions`")
+    if not DISTILLED_RE.search(text):
+        report.error(f"{rel} 缺少 `> Last distilled: YYYY-MM-DD`")
+    ids = DECISION_HEADING_RE.findall(text)
+    if not ids:
+        report.error(f"{rel} 没有 `### D<n>:` 决策条目")
+    duplicates = {d for d in ids if ids.count(d) > 1}
+    for d in sorted(duplicates):
+        report.error(f"{rel} 决策编号重复: D{d}")
+    for field_name in DECISION_FIELDS:
+        if f"**{field_name}**" not in text:
+            report.error(f"{rel} 缺少字段 `**{field_name}**`")
+    hit = LINE_REF_RE.search(text)
+    if hit:
+        report.error(f"{rel} 含行号引用（会漂移）: {hit.group(0)}")
+
+
+def check_skills(report: Report) -> None:
+    for name in REQUIRED_SKILLS:
+        path = SKILLS / name / "SKILL.md"
+        rel = path.relative_to(ROOT).as_posix()
+        if not path.is_file():
+            report.error(f"缺少技能文件: {rel}")
+            continue
+        text = read(path)
+        if not text.startswith("---"):
+            report.error(f"{rel} 缺少 YAML frontmatter")
+            continue
+        front = text.split("---", 2)[1]
+        if f"name: {name}" not in front:
+            report.error(f"{rel} 的 frontmatter name 应为 `{name}`")
+        if "description:" not in front:
+            report.error(f"{rel} 的 frontmatter 缺少 description")
+
+
+def check_docs(report: Report) -> None:
+    for rel in REQUIRED_DOCS:
+        if not (ROOT / rel).is_file():
+            report.error(f"缺少文档: {rel}")
+    if not AGENTS.is_file():
+        report.error("缺少 AGENTS.md")
+        return
+    text = read(AGENTS)
+    lines = len(text.splitlines())
+    if lines > AGENTS_MAX_LINES:
+        report.warn(f"AGENTS.md 有 {lines} 行，超过建议的 {AGENTS_MAX_LINES} 行")
+    for token in (".agents/MODULES.md", ".agents/maps/", ".agents/decisions/", "docs/agent-environment.md"):
+        if token not in text:
+            report.error(f"AGENTS.md 缺少知识层入口: {token}")
+
+
+def check_links(report: Report) -> None:
+    skip_dirs = {".git", ".qa-tmp", ".android-user", "build", ".gradle"}
+    files = []
+    for path in ROOT.rglob("*.md"):
+        if any(part in skip_dirs for part in path.relative_to(ROOT).parts):
+            continue
+        files.append(path)
+    for path in files:
+        text = read(path)
+        in_fence = False
+        for number, line in enumerate(text.splitlines(), 1):
+            if line.strip().startswith("```"):
+                in_fence = not in_fence
+                continue
+            if in_fence:
+                continue
+            for match in LINK_RE.finditer(line):
+                target = match.group(1).strip("<>")
+                if target.startswith(("http://", "https://", "mailto:", "#", "tel:")):
+                    continue
+                target = target.split("#", 1)[0]
+                if not target:
+                    continue
+                resolved = (path.parent / target).resolve()
+                if not resolved.exists():
+                    rel = path.relative_to(ROOT).as_posix()
+                    report.error(f"{rel}:{number} 相对链接不存在: {match.group(1)}")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--summary-file", help="把结果追加到该文件（GitHub Step Summary）")
+    args = parser.parse_args()
+
+    report = Report()
+    ids = parse_modules(report)
+    report.modules = len(ids)
+    for module_id in ids:
+        check_map(module_id, report)
+        check_decision(module_id, report)
+
+    registered = set(ids)
+    for base in (MAPS, DECISIONS):
+        if not base.is_dir():
+            continue
+        for path in sorted(base.rglob("*.md")):
+            module_id = path.relative_to(base).with_suffix("").as_posix()
+            if module_id not in registered:
+                report.error(f"{path.relative_to(ROOT).as_posix()} 对应的模块 {module_id} 未注册")
+
+    check_skills(report)
+    check_docs(report)
+    check_links(report)
+
+    lines = []
+    verdict = "FAIL" if report.errors else "PASS"
+    lines.append(
+        f"{verdict}: 模块 {report.modules} / 地图 {report.maps} / 决策 {report.decisions}"
+        f"；{len(report.errors)} error，{len(report.warnings)} warning"
+    )
+    for message in report.errors:
+        lines.append(f"  ERROR {message}")
+    for message in report.warnings:
+        lines.append(f"  WARN  {message}")
+    output = "\n".join(lines)
+    print(output)
+    if args.summary_file:
+        with open(args.summary_file, "a", encoding="utf-8") as handle:
+            handle.write("\n### 知识层自检\n\n```\n" + output + "\n```\n")
+    return 1 if report.errors else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

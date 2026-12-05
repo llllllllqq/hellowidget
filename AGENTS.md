@@ -95,6 +95,7 @@ git push -u origin HEAD
 gh run list --branch qa/<...> --limit 5
 ```
 
+- `quality` 还会跑 `tools/check_knowledge.py`（结构/链接/地图预算）与 `tools/check_commits.py`（新提交决策块）；结构或提交不合规会直接红。
 - **失败时**读 job 日志定位根因；区分产品缺陷与测试写错；修因，不删断言、不放宽 CI。
 - 流水线细节与关于页门禁见 [`.agents/maps/build.md`](.agents/maps/build.md)；发布步骤见 §5。
 
@@ -196,6 +197,7 @@ gh run list --branch qa/<...> --limit 5
 - **提交**：非琐碎改动按 `.agents/skills/commit-context/SKILL.md` 在提交正文写 `MODULE:` / `WHY` / `ALTERNATIVES` / `CHOSEN` / `TRADEOFFS` / `RISKS`；纯 typo/注释/≤5 行改动可省略。
 - **地图过期**：必须在回复与提交里明确写「地图已过期」，不能假装它还是准的。
 - **冲突处理**：硬规则以本文件为准；模块事实以 `maps/` 为准，但**代码与地图冲突时以代码为准**，并立即刷新地图、在提交里说明旧断言错在哪。
+- **自检**：改完跑 `python3 tools/check_knowledge.py`；提交前跑 `python3 tools/check_commits.py <base> HEAD`。两者都在 CI 的 `quality` job 里，不能靠人记得。
 - **登记**：新增/合并/拆分模块必须同步改 `MODULES.md` 与本文件 §12/§13。
 
 ---

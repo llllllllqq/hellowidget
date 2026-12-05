@@ -23,6 +23,8 @@
 | `androidComponents.onVariants` | `app/build.gradle.kts` | 逐变体注册 `generate<Variant>AboutAssets`，用 `variant.sources.assets?.addGeneratedSourceDirectory(...)` 挂接 |
 | `tools/md2html.py` | 仓库根 `tools/` | 纯标准库 Markdown→自包含 HTML 转换器，带自检（h2/代码块/表格行数、禁 `<img>/<script>`） |
 | `check_about_assets.py` | `.github/scripts/` | 直接检查**release APK**：`AboutActivity` 必须 `exported=false` 且无 intent-filter；assets 完整性 |
+| `check_knowledge.py` | `tools/` | 知识层自检：模块注册/地图/决策/技能/相对链接/地图预算；有 error 退出 1 |
+| `check_commits.py` | `tools/` | 新提交自检：非 merge/非纯文档/净变更 >5 行必须有 `MODULE:` 与五段决策字段 |
 | `release_smoke.sh` | `.github/scripts/` | 把要发布的 release APK 装进模拟器：安装→启动→进程存活→无 FATAL→截图 |
 | `run_webdav_e2e.sh` | `.github/scripts/` | 编排两台 Python WebDAV 桩服务器 + `connectedDebugAndroidTest` + IME 开关 + 截图 |
 | `webdav_stub_server.py` | `.github/scripts/` | 零第三方依赖的 WebDAV 替身，`--nutstore` 模拟坚果云非标准 409 |
@@ -44,7 +46,7 @@ build ────┼─→ (artifact: apks) ──→ release-smoke ──┐
 instrumented(35,36) ──────────────────────────────┴─→ release（仅 push main）
 ```
 
-- `quality`：解析 runner 自带 SDK（写 `local.properties` 的 `sdk.dir`）→ `./gradlew --version` → `:app:lintDebug` → `:app:testDebugUnitTest` → 打印 Lint 严重度/规则统计与 `tests=/skipped=/failures=/errors=` → 上传 `quality-reports`。
+- `quality`：解析 runner 自带 SDK（写 `local.properties` 的 `sdk.dir`）→ `./gradlew --version` → `python3 tools/check_knowledge.py` → `python3 tools/check_commits.py <base> HEAD` → `:app:lintDebug` → `:app:testDebugUnitTest` → 打印 Lint 严重度/规则统计与 `tests=/skipped=/failures=/errors=` → 上传 `quality-reports`。
 - `build`：`secrets.KEYSTORE_BASE64` 解到 `$RUNNER_TEMP/hello-release.keystore`（不进工作区）→ `assembleDebug` → `assembleRelease` → `python3 .github/scripts/check_about_assets.py <release apk>` → 清理 keystore → `aapt2 dump badging` 留证 → 上传 `apks`。
 - `release-smoke`：`needs: [build]` → 下载 `apks` → 放开 `/dev/kvm` → 模拟器 **API 35** 执行 `release_smoke.sh` → 上传 `release-smoke/` 截图。
 - `instrumented`：矩阵 **API 35 / 36**，`fail-fast: false`；放开 KVM → 模拟器执行 `run_webdav_e2e.sh`；脚本内先起 8080（标准 WebDAV）与 8081（`--nutstore`）两台桩服务器，再 `settings put secure show_ime_with_hard_keyboard 1`，然后 `./gradlew :app:connectedDebugAndroidTest` 并传四个 instrumentation 参数（`webdavUrl` / `webdavControlUrl` / `webdavNutstoreUrl` / `webdavNutstoreControlUrl`，模拟器侧均为 `10.0.2.2`）；随后打印两台桩的请求日志、`adb pull` 测试自拍截图、补拍顶栏与「高刘海」截图、`uiautomator` 走查关于页截图、导出同步相关 logcat。
@@ -73,6 +75,8 @@ instrumented(35,36) ────────────────────
 - 仪器化跑的是 **debug** 包，发布的是 **release** 包（R8 + 资源收缩）；`release-smoke` 因此不可省略。
 - `check_about_assets.py` 的阈值与 `AboutInstrumentedTest` 的断言是两套独立检查（APK 层 + 设备层），改一处要同步另一处。
 - `md2html.py` 自检失败会让 `GenerateAboutAssets` 抛 `GradleException`，即 `assembleRelease` 直接失败。
+- `check_knowledge.py` 只保证结构自洽（索引/标题/链接/预算），不能证明地图内容正确；内容仍以代码为准。
+- `.gitignore` 只忽略根 `/build/` 与 `/app/build/`；不要写成无锚点的 `build/`，否则未来 `.agents/maps/build/` 会被吞掉。
 
 ## 已知问题 / 待验证
 
