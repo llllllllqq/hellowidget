@@ -83,7 +83,9 @@ def parse_modules(report: Report) -> list[str]:
             continue
         seen.add(module_id)
         ids.append(module_id)
-    if not 10 <= len(ids) <= 25:
+    if not ids:
+        report.error("MODULES.md 没有解析到任何模块（格式应为 ### `id`）")
+    elif not 10 <= len(ids) <= 25:
         report.warn(f"模块数 {len(ids)} 不在建议的 10–25 范围内")
     return ids
 
@@ -181,10 +183,13 @@ def check_docs(report: Report) -> None:
 
 
 def check_links(report: Report) -> None:
-    skip_dirs = {".git", ".qa-tmp", ".android-user", "build", ".gradle"}
+    skip_roots = {".git", ".qa-tmp", ".android-user", ".gradle"}
     files = []
     for path in ROOT.rglob("*.md"):
-        if any(part in skip_dirs for part in path.relative_to(ROOT).parts):
+        parts = path.relative_to(ROOT).parts
+        # 只跳过根 build/ 与 app/build/。不能按“任意层级的 build”跳过，
+        # 否则未来 .agents/maps/build/ 这类知识目录会被静默漏检。
+        if parts[0] in skip_roots or parts[:1] == ("build",) or parts[:2] == ("app", "build"):
             continue
         files.append(path)
     for path in files:
