@@ -39,7 +39,7 @@
 ### `app/settings`
 
 - **路径**：`app/src/main/java/moe/hellowidget/SettingsActivity.kt`、`AboutActivity.kt`、`NotificationPermissionPrompt.kt`、`app/src/main/res/layout/activity_settings.xml`、`app/src/main/res/layout/activity_about.xml`
-- **职责**：外观设置（字号 / 字体色 / 背景色 / 透明度 / 深色模式配色 / 实时预览）；恢复默认设置；关于 / 帮助入口；首次启动通知权限说明；离线关于页（只读构建期快照）。
+- **职责**：外观设置（字号 / 字体色 / 背景色 / 透明度 / 深色模式配色 / 实时预览）；恢复默认设置；关于 / 帮助入口；首次启动通知权限说明；离线关于页（只读构建期快照、固定仓库链接）。
 - **文档**：[map](maps/app/settings.md) · [decisions](decisions/app/settings.md)
 
 ### `sync`
@@ -59,7 +59,7 @@
 ### `qa`
 
 - **路径**：`app/src/test/`、`app/src/androidTest/`
-- **职责**：JVM/Robolectric 回归；API 35/36 仪器化；WebDAV 桩服务器端到端；TLS fixtures；关于页 3 条仪器化用例；测试支撑代码。
+- **职责**：JVM/Robolectric 回归；API 35/36 仪器化；WebDAV 桩服务器端到端；TLS fixtures；关于页 4 条仪器化用例；测试支撑代码。
 - **文档**：[map](maps/qa.md) · 测试策略的取舍见 [build decisions](decisions/build.md)
 
 ### `docs`

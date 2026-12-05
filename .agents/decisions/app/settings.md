@@ -1,7 +1,7 @@
 # app/settings Decisions
 
 > 快照，真相源是 git 历史与 `CHANGELOG.md`。新决策追加，不改写历史。
-> Last distilled: 2026-12-05 (HEAD = fb91ff3)
+> Last distilled: 2026-12-05 (HEAD = 79b33b1, v8.6.2)
 
 ## 约束索引
 
@@ -11,6 +11,7 @@
 - **D4** — 入口放在设置页最底部；「恢复默认设置」与「关于 / 帮助」统一为同一种长方形文字按钮（v8.6.0 / v8.6.1）
 - **D5** — 通知权限只在首次启动检查/询问一次；拒绝不阻塞保存与同步（v8.5.5）
 - **D6** — 「恢复默认设置」只重置外观与编辑器配色，不动正文、WebDAV 配置与通知权限（现状）
+- **D7** — 关于页第一行固定仓库链接；点击与 WebView 外链复用同一个 `openExternal()`（v8.6.2）
 
 ## 详细
 
@@ -73,3 +74,13 @@
 - **Tradeoffs**：用户若想「彻底恢复出厂」需要另去系统设置清数据；设置页没有这个入口。
 - **Watch out**：新增外观设置项时要同步加进 `resetSettings`；按钮文案不要写成「恢复出厂设置」。
 - **Source**：v8.6.x 现状、`SettingsActivity.resetSettings`
+
+### D7: 关于页第一行固定仓库链接
+
+- **What**：`activity_about.xml` 在顶栏与版本行之间插入 `about_repo`（`TextView`，`match_parent`、18dp 左右内边距、`about_link` 颜色、`selectableItemBackground`、可点击/可聚焦），文本取 `about_repo_url`（中英两份 strings）；`AboutActivity.setupRepoLink()` 点击调用 `openExternal()`；`AboutClient.handleUrl` 的 http(s)/mailto 分支复用同一个 `openExternal()`。
+- **Why**：用户要求「在关于界面最开始的位置添加仓库的 GitHub 链接，其余不动」；固定链接需要与页内链接同一套放行规则，若两处各写一套，某次维护后很容易出现「一处能开、一处静默」的分叉（v8.6.2）。
+- **Alternatives**：把仓库地址写进 README（关于页要等下次构建才更新，且不在第一行）；在 WebView 里插入一条 HTML 链接（位置随文档内容漂移，不满足「第一行」）；让 `about_repo` 自己 `Intent(ACTION_VIEW)`（与 WebView 链接的兜底逻辑重复）。
+- **Chosen**：独立 `TextView` + 统一 `openExternal()`；URL 只存 `about_repo_url` 一处。
+- **Tradeoffs**：关于页多一行固定 UI；链接打开需要联网/浏览器，关于页自身仍零网络请求；仪器化不点击它，只钉位置/文本/可点击，真实拉起浏览器仍需真机看一眼。
+- **Watch out**：`about_repo` 必须在 `about_version` 之上（测试用 `repo.top < version.top`）；改仓库地址要同时改中英两份 `about_repo_url`；不要为这条链接恢复 `file://`/`content://` 放行。
+- **Source**：v8.6.2 `c994bee`、`CHANGELOG.md` v8.6.2 条目

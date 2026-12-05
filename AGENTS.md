@@ -62,6 +62,7 @@
     HOME=$PWD/.android-user android docs search "app widget collections"
     ```
     **不要 `export HOME`** —— 那会把后续所有命令的 HOME 一起改掉（`gh` 认证、git 全局配置、Gradle 缓存都会跟着漂）。其它工具的缓存同理放工作区（如 `gh` 用 `XDG_CACHE_HOME=$PWD/.qa-tmp/ghcache`），下载的 APK / 日志 / 中间文件放 `.qa-tmp/`，**一律不要用 `/tmp`**。
+12. **多机维护：动手前先 `git fetch origin` 并比较 `origin/main`**。本项目在多台机器上同时维护，本地 `main` 可能落后于远端；禁止在旧基线上改完就直接合并 / 发版。先 `git fetch origin`，把工作分支 rebase 到 `origin/main`（或明确合并），再重新跑 CI。推送 `main` 之前再 fetch 一次，确认没有新提交。
 
 ---
 
@@ -121,7 +122,8 @@ Job 组成：`quality`（Lint + JVM 单元测试）→ `build`（debug/release A
 ### 日常循环
 
 ```bash
-git switch -c qa/<下一个版本号或主题>     # 例：qa/8.5.2、qa/security-audit
+git fetch origin                          # 多机维护：先看远端 main 有没有新提交
+git switch -c qa/<下一个版本号或主题> origin/main  # 例：qa/8.5.2、qa/security-audit
 # ... 改代码、改测试、改文档 ...
 git commit -m "v8.5.2: 一句话主题"        # 修 bug 用 fix(v8.5.2): ...，纯文档用 docs(...): ...
 git push -u origin HEAD
@@ -173,7 +175,7 @@ gh run view <run-id> --json status,conclusion,url,jobs \
 - 时间/时区相关断言固定 `Asia/Shanghai`，避免 CI 机器时区导致漂移。
 - 用例数量变化写进 CHANGELOG；数字以 CI 日志里的 `tests=... skipped=0 failures=0 errors=0` 为准，不要凭本地估算。
 - 关于页（v8.6.0）：`assets/readme.html` 与 `readme.md` 是**构建产物**，由 `tools/md2html.py` + `GenerateAboutAssets` 生成，**不要手改、不要提交**；构建脚本会自检 h2/代码块/表格行数并拒绝 `<img>/<script>`。
-- 关于页的仪器化用例必须覆盖「设置页底部入口 → AboutActivity → 返回」、assets 离线完整性、56dp 顶栏与 versionName；新增用例保持 +3。
+- 关于页的仪器化用例必须覆盖「设置页底部入口 → AboutActivity → 返回」、assets 离线完整性、56dp 顶栏与 versionName、仓库链接位于版本行之上；新增用例保持 **+4**（v8.6.2 起）。
 
 ---
 

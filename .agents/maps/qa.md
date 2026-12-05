@@ -6,7 +6,7 @@
 ## 职责
 
 - 两层测试：**JVM / Robolectric**（CI `quality` job，`:app:testDebugUnitTest`）与**仪器化**（CI `instrumented` job，模拟器 API 35 / 36，跑 debug 包）。
-- 数量以 CI 为准：JVM **196** 条、仪器化每个 API 腿 **20** 条（`app/src/test` 里 29 个用例类 + 3 个支撑文件；`app/src/androidTest` 里 5 个用例类 + 1 个诊断工具）。
+- 数量以 CI 为准：JVM **196** 条、仪器化每个 API 腿 **21** 条（`app/src/test` 里 29 个用例类 + 3 个支撑文件；`app/src/androidTest` 里 5 个用例类 + 1 个诊断工具）。
 - 覆盖主题：正文存储契约、编辑页保存闸门与撤回、顶栏几何与配色、小组件组装、同步编排 / 重试 / TOFU 证书固定、WebDAV 真机端到端、关于页与构建期资产。
 - 定位原则：断言**行为**而非实现；能在 JVM 上用真实 Socket / 真 Activity 生命周期钉住的，就不放到模拟器上。
 
@@ -27,7 +27,7 @@
 | `sync/SyncWindowRetryTest` | `app/src/test/java/moe/hellowidget/sync/` | 前台窗口内快速重试的纯逻辑（不碰 Android、不碰网络） |
 | `StubHttpServer` | `app/src/test/java/moe/hellowidget/` | JVM 桩服务器：真 `ServerSocket`，传 `SSLContext` 即变 HTTPS；一个连接一个请求 |
 | `TlsFixtures` + `app/src/test/resources/tls/*.pem` | 同上 | 自签名测试证书（CN=hellowidget-test、SAN 含 `IP:127.0.0.1`、100 年），只服务 JVM 单测 |
-| `AboutInstrumentedTest` | `app/src/androidTest/java/moe/hellowidget/` | 关于页 3 条：设置页底部入口→About→返回、assets 离线完整、56dp 顶栏 + versionName |
+| `AboutInstrumentedTest` | `app/src/androidTest/java/moe/hellowidget/` | 关于页 4 条：设置页底部入口→About→返回、assets 离线完整、56dp 顶栏 + versionName、仓库链接位于版本行之上且可点击 |
 | `MainActivityEntryInstrumentedTest` | 同上 | 进入即弹输入法且光标在首行行首；顶栏 4 个入口且内容不被挤压（像素级断言 + 自拍截图） |
 | `SyncE2eInstrumentedTest` | 同上 | 11 条 WebDAV 端到端：PUT 语义、去重、每上传新文件、不读云端、前台服务、失败通知、系统兜底任务 |
 | `SyncNutstoreQuirkE2eInstrumentedTest` | 同上 | 坚果云非标准 409 兼容：目录自动创建、旧文件不动、深层缺失路径给可操作错误 |
@@ -67,9 +67,9 @@
 - **禁止真实联网**：端到端只打仓库自带的 `webdav_stub_server.py`；JVM 侧只打 `StubHttpServer`。
 - **时间断言固定 `Asia/Shanghai`**：否则 CI 机器时区会让文件名格式断言漂移。
 - **警惕循环论证**：不要用被测函数的返回值（或同一份 mock 状态）证明同一件事；本仓库历史上出现过一次（用注入读失败状态下的 `ContentStore.read()` 断言磁盘未变）。
-- **无参数即跳过**：`SyncE2eInstrumentedTest` 在 `webdavUrl` / `webdavControlUrl` 缺失时 `assumeTrue` 整体跳过，所以「20 条、skipped=0」本身就是 CI 真的传了参数的证据；`SyncNutstoreQuirkE2eInstrumentedTest` 同理依赖 `--nutstore` 桩。
+- **无参数即跳过**：`SyncE2eInstrumentedTest` 在 `webdavUrl` / `webdavControlUrl` 缺失时 `assumeTrue` 整体跳过，所以「21 条、skipped=0」本身就是 CI 真的传了参数的证据；`SyncNutstoreQuirkE2eInstrumentedTest` 同理依赖 `--nutstore` 桩。
 - **仪器化跑的是 debug 包**，release 包（R8 + 资源收缩）由 `release-smoke` 单独覆盖，不能拿「debug 绿了」推 release。
-- **关于页用例保持 +3**：新增关于页能力时同步加用例，别把三条拆成更多或合并。
+- **关于页用例保持 +4**：新增关于页能力时同步加用例，别把四条拆成更多或合并。
 - 用例数量变化写进 CHANGELOG，数字以 CI 日志的 `tests=... skipped=0 failures=0 errors=0` 为准。
 
 ## 已知问题 / 待验证
