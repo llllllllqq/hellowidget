@@ -8,6 +8,7 @@ import android.util.Log
 import androidx.annotation.VisibleForTesting
 import kotlinx.coroutines.CancellationException
 import moe.hellowidget.SyncRetryJobService
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * v7.9：保存之后没能把内容传上去时，交给系统一个**一次性持久化重试任务**兜底。
