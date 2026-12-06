@@ -175,6 +175,16 @@ android {
         // 这里用的是 Robolectric 官方 getting-started 的整套 --add-opens（我们原先只有前 4 条）：
         // 升到 Robolectric 4.17 且 CI 用 JDK 21 后，缺项更容易在运行时炸出来。
         unitTests.all { test ->
+            // 2026-12-06：GitHub hosted runner 访问 repo1.maven.org 会拿到 HTTP 429。
+            // Robolectric 在测试**运行时**用自己的 HTTP client 下载 android-all-instrumented，
+            // 不走 Gradle 的仓库配置；官方 Configuring Robolectric 支持
+            // `robolectric.dependency.repo.url`，这里改用 Google 的 Maven Central 镜像
+            // （同一份 artifact，Robolectric 仍校验 SHA-512）。证据：qa run 47596319239 的
+            // quality job 在 24 个 Robolectric classMethod 上返回 429。
+            test.systemProperty(
+                "robolectric.dependency.repo.url",
+                "https://maven-central.storage-download.googleapis.com/maven2"
+            )
             test.jvmArgs(
                 "--add-opens=java.base/java.lang=ALL-UNNAMED",
                 "--add-opens=java.base/java.util=ALL-UNNAMED",

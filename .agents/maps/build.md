@@ -48,7 +48,7 @@ build ────┼─→ (artifact: apks) ──→ release-smoke ──┐
 instrumented(35,36) ──────────────────────────────┴─→ release（仅 push main）
 ```
 
-- `quality`：解析 runner 自带 SDK（写 `local.properties` 的 `sdk.dir`）→ `./gradlew --version` → `python3 tools/check_knowledge.py` → `python3 tools/check_commits.py <base> HEAD` → `:app:lintDebug` → `:app:testDebugUnitTest` → 打印 Lint 严重度/规则统计与 `tests=/skipped=/failures=/errors=` → 上传 `quality-reports`。
+- `quality`：解析 runner 自带 SDK（写 `local.properties` 的 `sdk.dir`）→ `./gradlew --version` → `python3 tools/check_knowledge.py` → `python3 tools/check_commits.py <base> HEAD` → `:app:lintDebug` → `:app:testDebugUnitTest`（Robolectric 运行时从 Google 的 Maven Central 镜像拉 `android-all-instrumented`，避开 `repo1.maven.org` 对 hosted runner 的 429）→ 打印 Lint 严重度/规则统计与 `tests=/skipped=/failures=/errors=` → 上传 `quality-reports`。
 - `build`：`secrets.KEYSTORE_BASE64` 解到 `$RUNNER_TEMP/hello-release.keystore`（不进工作区）→ `assembleDebug` → `assembleRelease` → `python3 .github/scripts/check_about_assets.py <release apk>` → 清理 keystore → `aapt2 dump badging` 留证 → 上传 `apks`。
 - `release-smoke`：`needs: [build]` → 下载 `apks` → 放开 `/dev/kvm` → 模拟器 **API 35 / 36** 各执行一次 `release_smoke.sh` → 上传 `release-smoke-api<API>/` 截图。
 - `instrumented`：矩阵 **API 35 / 36**，`fail-fast: false`；放开 KVM → 模拟器执行 `run_webdav_e2e.sh`；脚本内先起 8080（标准 WebDAV）与 8081（`--nutstore`）两台桩服务器，再 `settings put secure show_ime_with_hard_keyboard 1`，然后 `./gradlew :app:connectedDebugAndroidTest` 并传四个 instrumentation 参数（`webdavUrl` / `webdavControlUrl` / `webdavNutstoreUrl` / `webdavNutstoreControlUrl`，模拟器侧均为 `10.0.2.2`）；随后打印两台桩的请求日志、`adb pull` 测试自拍截图、补拍顶栏与「高刘海」截图、`uiautomator` 走查关于页截图、导出同步相关 logcat。
