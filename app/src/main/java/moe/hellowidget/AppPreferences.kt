@@ -21,6 +21,9 @@ object AppPreferences {
         context.getSharedPreferences(FILE_NAME, Context.MODE_PRIVATE)
 }
 
+/** 兼容测试/旧调用点的文件名别名；生产代码优先用 [AppPreferences.FILE_NAME]。 */
+const val APP_PREFS_NAME = AppPreferences.FILE_NAME
+
 /** `hello_prefs` 的扩展访问器；替代旧的 `MainActivity.Companion.prefs`。 */
 val Context.prefs: SharedPreferences
     get() = AppPreferences.of(this)

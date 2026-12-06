@@ -61,7 +61,7 @@ class SyncActivityManualRetryTest {
         SyncSettings.recordFailure(context, WebDavError.UNAUTHORIZED, "401 bad token")
 
         val activity = Robolectric.buildActivity(SyncActivity::class.java).setup().get()
-        val status = activity.findViewById<android.widget.TextView>(R.id.syncStatus).text.toString()
+        val status = activity.findViewById<android.widget.TextView>(R.id.sync_status).text.toString()
 
         assertTrue("状态区必须显示落盘的失败详情，实际：$status", status.contains("401 bad token"))
     }
@@ -70,7 +70,7 @@ class SyncActivityManualRetryTest {
     fun manualSync_schedulesThePersistentRetryJob() {
         val activity = Robolectric.buildActivity(SyncActivity::class.java).setup().get()
 
-        activity.findViewById<android.view.View>(R.id.syncNow).performClick()
+        activity.findViewById<android.view.View>(R.id.sync_now).performClick()
 
         assertTrue(
             "「立即同步」必须和保存路径一样有 JobScheduler 兜底，否则首次配置后失败只能清后台",
