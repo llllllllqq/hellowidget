@@ -2,6 +2,7 @@
 
 > 静态现状快照，不是决策历史。决策见 `.agents/decisions/build.md`。
 > Verified: 2026-12-05
+> Maintained: 2026-12-06（仅更新自检/发布/关于页说明，未全量复核）
 
 ## 职责
 
@@ -23,7 +24,7 @@
 | `androidComponents.onVariants` | `app/build.gradle.kts` | 逐变体注册 `generate<Variant>AboutAssets`，用 `variant.sources.assets?.addGeneratedSourceDirectory(...)` 挂接 |
 | `tools/md2html.py` | 仓库根 `tools/` | 纯标准库 Markdown→自包含 HTML 转换器，带自检（h2/代码块/表格行数、禁 `<img>/<script>`） |
 | `check_about_assets.py` | `.github/scripts/` | 直接检查**release APK**：`AboutActivity` 必须 `exported=false` 且无 intent-filter；assets 完整性 |
-| `check_knowledge.py` | `tools/` | 知识层自检：模块注册/地图/决策/技能/相对链接/地图预算；有 error 退出 1 |
+| `check_knowledge.py` | `tools/` | 结构自检：模块注册/地图/决策/技能/相对链接/地图预算/双语键集合；有 error 退出 1 |
 | `check_commits.py` | `tools/` | 新提交自检：非 merge/非纯文档/净变更 >5 行必须有 `MODULE:` 与五段决策字段 |
 | `release_smoke.sh` | `.github/scripts/` | 把要发布的 release APK 装进模拟器：安装→启动→进程存活→无 FATAL→截图 |
 | `run_webdav_e2e.sh` | `.github/scripts/` | 编排两台 Python WebDAV 桩服务器 + `connectedDebugAndroidTest` + IME 开关 + 截图 |
@@ -50,7 +51,7 @@ instrumented(35,36) ────────────────────
 - `build`：`secrets.KEYSTORE_BASE64` 解到 `$RUNNER_TEMP/hello-release.keystore`（不进工作区）→ `assembleDebug` → `assembleRelease` → `python3 .github/scripts/check_about_assets.py <release apk>` → 清理 keystore → `aapt2 dump badging` 留证 → 上传 `apks`。
 - `release-smoke`：`needs: [build]` → 下载 `apks` → 放开 `/dev/kvm` → 模拟器 **API 35** 执行 `release_smoke.sh` → 上传 `release-smoke/` 截图。
 - `instrumented`：矩阵 **API 35 / 36**，`fail-fast: false`；放开 KVM → 模拟器执行 `run_webdav_e2e.sh`；脚本内先起 8080（标准 WebDAV）与 8081（`--nutstore`）两台桩服务器，再 `settings put secure show_ime_with_hard_keyboard 1`，然后 `./gradlew :app:connectedDebugAndroidTest` 并传四个 instrumentation 参数（`webdavUrl` / `webdavControlUrl` / `webdavNutstoreUrl` / `webdavNutstoreControlUrl`，模拟器侧均为 `10.0.2.2`）；随后打印两台桩的请求日志、`adb pull` 测试自拍截图、补拍顶栏与「高刘海」截图、`uiautomator` 走查关于页截图、导出同步相关 logcat。
-- `release`：`if: github.event_name == 'push' && github.ref == 'refs/heads/main'`，`needs: [quality, build, instrumented, release-smoke]`；用 `sed` 从 `gradle.properties` 读出 `versionName`/`versionCode`，tag=`v<versionName>`，标题 `HelloWidget v<versionName>`；先 `apksigner verify --print-certs` 确认签名（**不看** `META-INF/CERT*`），再 `softprops/action-gh-release` 上传 `dist/**/*.apk`，`generate_release_notes` 与 `make_latest` 均开启。
+- `release`：`if: github.event_name == 'push' && github.ref == 'refs/heads/main'`，`needs: [quality, build, instrumented, release-smoke]`；用 `sed` 从 `gradle.properties` 读出 `versionName`/`versionCode`，tag=`v<versionName>`，标题 `HelloWidget v<versionName>`；先 `apksigner verify --print-certs` 确认签名（**不看** `META-INF/CERT*`），再 `softprops/action-gh-release` **只上传 `dist/**/app-release.apk`**（debug 包只留在 workflow artifact `apks`，不作为发行物），`generate_release_notes` 与 `make_latest` 均开启。
 - 关于页生成链：`README.md` + `LICENSE` + `THIRD_PARTY_NOTICES.md` + `PRIVACY.md` → `GenerateAboutAssets` → `tools/md2html.py` → `build/generated/aboutAssets/<variant>/` → `mergeAssets` → APK 内 `assets/readme.html`、`assets/readme.md`。
 
 ## 依赖
@@ -75,7 +76,7 @@ instrumented(35,36) ────────────────────
 - 仪器化跑的是 **debug** 包，发布的是 **release** 包（R8 + 资源收缩）；`release-smoke` 因此不可省略。
 - `check_about_assets.py` 的阈值与 `AboutInstrumentedTest` 的断言是两套独立检查（APK 层 + 设备层），改一处要同步另一处。
 - `md2html.py` 自检失败会让 `GenerateAboutAssets` 抛 `GradleException`，即 `assembleRelease` 直接失败。
-- `check_knowledge.py` 只保证结构自洽（索引/标题/链接/预算），不能证明地图内容正确；内容仍以代码为准。
+- `check_knowledge.py` 只保证结构自洽（索引/标题/链接/预算/双语键集合），不能证明地图内容正确；内容仍以代码为准。
 - `.gitignore` 只忽略根 `/build/` 与 `/app/build/`；不要写成无锚点的 `build/`，否则未来 `.agents/maps/build/` 会被吞掉。
 
 ## 已知问题 / 待验证
@@ -84,7 +85,7 @@ instrumented(35,36) ────────────────────
 
 - `release_smoke.sh` 顶部注释明写「已知不覆盖：桌面小组件的 RemoteViews 真实渲染（需要真实 launcher 宿主，留作后续）」。
 - 关于页是**构建时快照**：README / 许可证 / 隐私声明改动后必须重新构建发版才进入 APK（CHANGELOG v8.6.0「边界」）。
-- README 顶部的远程徽章在构建期被 `md2html.py` 删除，关于页里看不到图（同上：无网络权限，保留会变成碎图）。
+- README 顶部的远程徽章在构建期被 `md2html.py` 删除，关于页里看不到图（关于页 WebView `blockNetworkLoads=true`；应用声明 `INTERNET` 仅用于 WebDAV 上传）。
 - `md2html.py` 只覆盖注释里列出的语法子集，遇到不支持的 Markdown 是**静默跳过**；真正的兜底是它的计数自检（h2 / 代码块 / 表格行）。
 - 无版本目录（`gradle/libs.versions.toml` 不存在），依赖版本内联在 `app/build.gradle.kts`；升级时只能靠人工核对 `minCompileSdk`。
 

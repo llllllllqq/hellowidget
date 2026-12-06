@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""知识层结构自检：模块注册表 / 地图 / 决策 / 技能 / 文档链接。
+"""结构自检：模块注册表 / 地图 / 决策 / 技能 / 文档链接 / 双语资源键。
 
 只依赖标准库，不访问网络、不读构建产物。退出码：error 为 1，只有 warning 为 0。
 
@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import re
 import sys
+import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -41,8 +42,12 @@ REQUIRED_MAP_HEADINGS = (
 DECISION_FIELDS = ("What", "Why", "Alternatives", "Chosen", "Tradeoffs", "Source")
 MAP_OPTIONAL = {"app/shell", "docs", "agents"}
 REQUIRED_DOCS = ("docs/README.md", "docs/agent-environment.md")
+STRINGS_ZH = ROOT / "app" / "src" / "main" / "res" / "values" / "strings.xml"
+STRINGS_EN = ROOT / "app" / "src" / "main" / "res" / "values-en" / "strings.xml"
+STRING_TAGS = {"string", "plurals", "string-array"}
 MODULE_RE = re.compile(r"^###\s+`([a-z0-9][a-z0-9/-]*)`\s*$", re.MULTILINE)
 VERIFIED_RE = re.compile(r"^> Verified: \d{4}-\d{2}-\d{2}", re.MULTILINE)
+MAINTAINED_RE = re.compile(r"^> Maintained: \d{4}-\d{2}-\d{2}", re.MULTILINE)
 DISTILLED_RE = re.compile(r"^> Last distilled: \d{4}-\d{2}-\d{2}", re.MULTILINE)
 DECISION_HEADING_RE = re.compile(r"^### D(\d+):", re.MULTILINE)
 LINE_REF_RE = re.compile(
@@ -58,6 +63,7 @@ class Report:
     modules: int = 0
     maps: int = 0
     decisions: int = 0
+    strings: int = 0
 
     def error(self, message: str) -> None:
         self.errors.append(message)
@@ -107,8 +113,12 @@ def check_map(module_id: str, report: Report) -> None:
         report.error(f"{rel} 超过 {MAP_MAX_LINES} 行（当前 {lines} 行）")
     if not re.search(rf"^#\s+{re.escape(module_id)}\s+Map\s*$", text, re.MULTILINE):
         report.error(f"{rel} 首行应为 `# {module_id} Map`")
-    if not VERIFIED_RE.search(text):
-        report.error(f"{rel} 缺少 `> Verified: YYYY-MM-DD`")
+    has_verified = VERIFIED_RE.search(text) is not None
+    has_maintained = MAINTAINED_RE.search(text) is not None
+    if not (has_verified or has_maintained):
+        report.error(f"{rel} 缺少 `> Verified: YYYY-MM-DD` 或 `> Maintained: YYYY-MM-DD`")
+    elif has_maintained and "未全量复核" not in text:
+        report.error(f"{rel} 有 `Maintained` 但未注明「未全量复核」")
     if not re.search(r"\.agents/decisions/[a-z0-9/-]+\.md", text):
         report.warn(f"{rel} 没有指向 `.agents/decisions/<module>.md`")
     headings = [line[3:].strip() for line in text.splitlines() if line.startswith("## ")]
@@ -146,6 +156,45 @@ def check_decision(module_id: str, report: Report) -> None:
     hit = LINE_REF_RE.search(text)
     if hit:
         report.error(f"{rel} 含行号引用（会漂移）: {hit.group(0)}")
+
+
+def string_keys(path: Path, report: Report) -> set[str]:
+    """读取一份 strings.xml 的资源名；重复/缺 name 直接报错。"""
+    rel = path.relative_to(ROOT).as_posix()
+    if not path.is_file():
+        report.error(f"缺少双语资源: {rel}")
+        return set()
+    try:
+        root = ET.parse(path).getroot()
+    except ET.ParseError as exc:
+        report.error(f"{rel} 不是合法 XML: {exc}")
+        return set()
+    names: list[str] = []
+    for element in root:
+        if element.tag not in STRING_TAGS:
+            continue
+        name = element.get("name")
+        if not name:
+            report.error(f"{rel} 有缺少 name 的 <{element.tag}>")
+            continue
+        names.append(name)
+    duplicates = sorted({name for name in names if names.count(name) > 1})
+    for name in duplicates:
+        report.error(f"{rel} 资源名重复: {name}")
+    return set(names)
+
+
+def check_strings(report: Report) -> None:
+    """中英文字符串键必须一一对应；数量相同但键不同也会被抓住。"""
+    zh = string_keys(STRINGS_ZH, report)
+    en = string_keys(STRINGS_EN, report)
+    report.strings = len(zh)
+    zh_rel = STRINGS_ZH.relative_to(ROOT).as_posix()
+    en_rel = STRINGS_EN.relative_to(ROOT).as_posix()
+    for name in sorted(zh - en):
+        report.error(f"{en_rel} 缺少键: {name}")
+    for name in sorted(en - zh):
+        report.error(f"{zh_rel} 缺少键: {name}")
 
 
 def check_skills(report: Report) -> None:
@@ -237,12 +286,14 @@ def main() -> int:
 
     check_skills(report)
     check_docs(report)
+    check_strings(report)
     check_links(report)
 
     lines = []
     verdict = "FAIL" if report.errors else "PASS"
     lines.append(
         f"{verdict}: 模块 {report.modules} / 地图 {report.maps} / 决策 {report.decisions}"
+        f" / 双语键 {report.strings}"
         f"；{len(report.errors)} error，{len(report.warnings)} warning"
     )
     for message in report.errors:
@@ -253,7 +304,7 @@ def main() -> int:
     print(output)
     if args.summary_file:
         with open(args.summary_file, "a", encoding="utf-8") as handle:
-            handle.write("\n### 知识层自检\n\n```\n" + output + "\n```\n")
+            handle.write("\n### 结构自检\n\n```\n" + output + "\n```\n")
     return 1 if report.errors else 0
 
 

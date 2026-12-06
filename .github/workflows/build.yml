@@ -354,7 +354,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: instrumented-reports
+          name: instrumented-reports-api${{ matrix.api-level }}
           path: |
             app/build/outputs/androidTest-results/
             app/build/reports/androidTests/
@@ -426,6 +426,8 @@ jobs:
             下载下方的 `app-release.apk` 直接安装（已签名，versionCode ${{ steps.ver.outputs.code }}）。
 
             完整改动见下方自动生成的 changelog。
-          files: dist/**/*.apk
+          # 只发 release 包：debug 包仍留在 workflow artifact `apks` 供冒烟/排查。
+          # debug 与 release 签名不同，误装后无法覆盖升级。
+          files: dist/**/app-release.apk
           generate_release_notes: true
           make_latest: true

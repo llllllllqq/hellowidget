@@ -2,6 +2,7 @@
 
 > 静态现状快照，不是决策历史。决策见 `.agents/decisions/build.md`（测试策略与发布一同记录）。
 > Verified: 2026-12-05
+> Maintained: 2026-12-06（仅更新自检条目，未全量复核）
 
 ## 职责
 
@@ -36,7 +37,7 @@
 
 ## 入口（触发方式）
 
-- CI：`quality` job 先跑 `tools/check_knowledge.py`（结构/链接/预算）与 `tools/check_commits.py`（新提交决策块），再跑 `:app:lintDebug` + `:app:testDebugUnitTest`，并从 `app/build/test-results/testDebugUnitTest` 打印 `tests=/skipped=/failures=/errors=`。
+- CI：`quality` job 先跑 `tools/check_knowledge.py`（结构/链接/预算/双语键集合）与 `tools/check_commits.py`（新提交决策块），再跑 `:app:lintDebug` + `:app:testDebugUnitTest`，并从 `app/build/test-results/testDebugUnitTest` 打印 `tests=/skipped=/failures=/errors=`。
 - CI：`instrumented` job 的矩阵 `[35, 36]` 调 `bash .github/scripts/run_webdav_e2e.sh`；脚本负责起桩、开 IME、跑 `:app:connectedDebugAndroidTest` 并传 4 个 instrumentation 参数（`webdavUrl` / `webdavControlUrl` / `webdavNutstoreUrl` / `webdavNutstoreControlUrl`）。
 - 本地：**不跑**。仓库规则禁止本地 `./gradlew`、`adb`、模拟器；所有结论以 CI 日志为准。
 - 仪器化结果汇总：`app/build/outputs/androidTest-results/connected/**/TEST-*.xml`（AGP 放在子目录，必须递归找）。
