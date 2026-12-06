@@ -16,7 +16,7 @@
 
 - **路径**：`app/src/main/AndroidManifest.xml`、`app/src/main/java/moe/hellowidget/HelloWidgetApp.kt`、`app/src/main/res/values*/`、`app/src/main/res/values-night/`、`app/src/main/res/drawable/`、`app/src/main/res/mipmap*/`、`app/src/main/res/menu/`
 - **职责**：应用进程入口；Manifest 的权限、组件导出、备份策略；主题、颜色、尺寸、双语字符串等基础资源；`Application` 级初始化（DataStore 等）。
-- **文档**：无独立 map（`AGENTS.md` §1/§8 覆盖硬约束）；`res/values` 与 `res/values-en` 必须 138/138 对齐。
+- **文档**：无独立 map（`AGENTS.md` §1/§8 覆盖硬约束）；`res/values` 与 `res/values-en` 的键集合必须一一对应（自检会比对，不写死条目数）。
 
 ### `app/editor`
 
@@ -53,7 +53,7 @@
 ### `build`
 
 - **路径**：`build.gradle.kts`、`app/build.gradle.kts`、`settings.gradle.kts`、`gradle.properties`、`gradle/`、`.github/workflows/build.yml`、`.github/scripts/`、`tools/*.py`
-- **职责**：工具链与依赖；版本号唯一来源（`gradle.properties`）；关于页构建期资产生成；CI 的 quality / build / instrumented / release-smoke / release 流水线；知识层/提交自检（`check_knowledge.py` / `check_commits.py`）；APK 资产与 Manifest 门禁；release 签名与冒烟。
+- **职责**：工具链与依赖；版本号唯一来源（`gradle.properties`）；关于页构建期资产生成；CI 的 quality / build / instrumented / release-smoke / release 流水线；知识层/双语键/提交自检（`check_knowledge.py` / `check_commits.py`）；APK 资产与 Manifest 门禁；release 签名与冒烟。
 - **文档**：[map](maps/build.md) · [decisions](decisions/build.md)
 
 ### `qa`

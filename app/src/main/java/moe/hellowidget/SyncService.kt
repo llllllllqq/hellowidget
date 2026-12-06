@@ -35,7 +35,7 @@ import moe.hellowidget.sync.WebDavError
  * 只在同步执行期间存在；同步一结束（无论成败）立即 `stopForeground(REMOVE)`。
  * 用户可见的**失败**提醒由 [SyncNotifier.notifyFailure] 发到 HIGH 渠道，成功时不再发通知。
  *
- * 启动点全部在用户可见的转换处（返回键退出、失焦、打开应用、手动按钮），
+ * 启动点全部在用户可见的转换处（返回键退出、失焦/切后台、旋转/深色模式等保存路径、手动按钮），
  * 因此落在 Android 12+ 后台启动限制的豁免条款「app transitions from a user-visible state」里。
  * 但那个豁免**随时间关闭**，所以 v8.0.1 起调用方（[moe.hellowidget.MainActivity.saveContent]）
  * 把 `startForegroundService` 排在写盘之后、**主线程跳转之前** ——

@@ -26,7 +26,7 @@
 
 开发环境（缓存、只读 HOME、`android docs`、`gh`）见 [`agent-environment.md`](agent-environment.md)；它是工具说明，不是产品规则。
 
-知识层/提交自检：`python3 tools/check_knowledge.py`、`python3 tools/check_commits.py <base> HEAD`；CI 的 `quality` job 会跑。
+结构/双语键/提交自检：`python3 tools/check_knowledge.py`、`python3 tools/check_commits.py <base> HEAD`；CI 的 `quality` job 会跑。
 
 ## 历史报告（`docs/reports/`，冻结）
 
@@ -46,6 +46,11 @@
 | [`QA_REPORT.md`](reports/QA_REPORT.md) | 投产 QA 审计（修复前） | v7.x |
 | [`QA_FIX_REPORT.md`](reports/QA_FIX_REPORT.md) | 对 QA 发现项的修复记录 | v7.x |
 | [`DATA_PATH_AUDIT_V8.3.0.md`](reports/DATA_PATH_AUDIT_V8.3.0.md) | 数据通路审计（v8.4.0 的修复依据） | v8.3.0 |
+| [`2026-12-06-peer-review.md`](reports/2026-12-06-peer-review.md) | 同行评审：14 项逻辑/结构发现（修复状态见 [`TODO.md`](TODO.md)） | v8.6.2 基线 |
+
+## 计划（`docs/TODO.md`）
+
+[`TODO.md`](TODO.md) 是唯一一份“计划”文档：只列**已确认、尚未修复**的事项，不冻结；完成后移除条目并在提交/`CHANGELOG` 留证据。它不是现状（看 `.agents/maps/`），也不是历史（看 `docs/reports/`）。
 
 ## 知识层（`.agents/`）
 
@@ -58,7 +63,7 @@
 ## 新增文档的规则
 
 1. **用户能看懂的** → 根目录或 `README.md`；**agent 要遵守的** → `AGENTS.md`；**某轮的证据** → `docs/reports/`；
-   **某模块的现状/取舍** → `.agents/`。不要一份文档同时承担四种角色。
+   **某模块的现状/取舍** → `.agents/`；**已确认但未修的计划** → `docs/TODO.md`。不要一份文档同时承担这些角色。
 2. 历史报告一旦归档就**冻结**；新结论写进新报告或 CHANGELOG，不要回头改旧报告。
 3. 移动/重命名文档时，同步更新所有相对链接，并在提交里写明“只改路径，不改内容”。
 4. 新增第三方资源/依赖时，同时更新 `THIRD_PARTY_NOTICES.md`。

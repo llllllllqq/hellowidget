@@ -10,7 +10,7 @@ Why a tiny hand-written converter instead of a Markdown dependency:
 Supported syntax: headings, paragraphs, bold, inline code, links, blockquotes,
 ordered/unordered lists, fenced code blocks, tables, horizontal rules.
 All text is HTML-escaped. Images are removed entirely (README may contain remote
-badges; the app has no INTERNET permission). Relative links to LICENSE,
+badges; the About page is offline, and INTERNET is declared only for WebDAV). Relative links to LICENSE,
 THIRD_PARTY_NOTICES.md and PRIVACY.md become in-page anchors; other repository
 relative links become absolute GitHub URLs.
 

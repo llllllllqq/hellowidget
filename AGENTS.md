@@ -17,7 +17,8 @@
 1. 查 [`.agents/MODULES.md`](.agents/MODULES.md)，把要动的文件映射到模块 ID；
 2. 只读对应模块的 `maps/<id>.md` 与 `decisions/<id>.md`，**不要**加载无关模块；
 3. 地图答不出具体问题时才展开源码，问题答完即停；
-4. 对要改的文件跑 `git log --oneline -10 -- <path>`，必要时看提交里的 `MODULE:` 决策块。
+4. 对要改的文件跑 `git log --oneline -10 -- <path>`，必要时看提交里的 `MODULE:` 决策块；
+5. 已确认、尚未修复的事项看 [`docs/TODO.md`](docs/TODO.md) —— 它是计划，不是现状。
 
 **完成任务后：** 行为变了就刷新地图（按 `.agents/skills/map-module/SKILL.md`）；设计取舍变了就追加决策（`distill-module`）；非琐碎提交按 `commit-context` 写 `MODULE:` 决策块。地图过期又没时间刷新时，必须在回复与提交里明确说「地图已过期」，不要假装它还是准的。
 
@@ -54,7 +55,7 @@
 6. **不新增权限、不新增依赖**。确有必要时：先说明证据与代价并征得用户同意；新增依赖前必须核对 AAR 元数据的 `minCompileSdk`（本项目卡在 36，见 §10）。
 7. **CI 是唯一事实来源**：没跑通对应 CI job 之前，不得声称「已修复 / 已验证」。
 8. **不提交**：`.qa-tmp/`、`local.properties`、`*.keystore`、构建产物、任何 secret。不把 secrets echo/打印进日志。
-9. **双语文案必须同步**：`app/src/main/res/values/strings.xml` 与 `values-en/strings.xml` 条目一一对应（当前 138/138，改动后自行对齐）。
+9. **双语文案必须同步**：`app/src/main/res/values/strings.xml` 与 `values-en/strings.xml` 的**键集合必须一一对应**；条目数不写死，`check_knowledge.py` 会比对。
 10. **不要删除/改写 `CHANGELOG.md` 的历史条目**（尤其是「边界」与「刻意没做」段落，它们是后人的证据）。
 11. **禁止把工具缓存 / 中间产物放 `/tmp`**。本环境的 `bash` **每条命令相互独立，`/tmp` 不保留**（实测：上一条命令写进 `/tmp` 的文件，下一条命令就找不到了）。而 `android docs` 首次会下载约 **290MB**（CLI 运行时 bundle + 知识库），缓存若落在 `/tmp` 就等于**每次调用都重下一遍，纯烧流量**。
     需要可写 HOME 的工具，**只对该条命令**临时指定 HOME，缓存落在工作区的 gitignored 目录 `.android-user/`：
@@ -95,7 +96,7 @@ git push -u origin HEAD
 gh run list --branch qa/<...> --limit 5
 ```
 
-- `quality` 还会跑 `tools/check_knowledge.py`（结构/链接/地图预算）与 `tools/check_commits.py`（新提交决策块）；结构或提交不合规会直接红。
+- `quality` 还会跑 `tools/check_knowledge.py`（结构/链接/地图预算/双语键集合）与 `tools/check_commits.py`（新提交决策块）；结构或提交不合规会直接红。
 - **失败时**读 job 日志定位根因；区分产品缺陷与测试写错；修因，不删断言、不放宽 CI。
 - 流水线细节与关于页门禁见 [`.agents/maps/build.md`](.agents/maps/build.md)；发布步骤见 §5。
 
@@ -142,7 +143,7 @@ gh run list --branch qa/<...> --limit 5
 - **无条件 `PUT`**：不带任何 `If-Match` / `If-None-Match` / `If-*-Since`；每次上传写**新文件**（历史天然保留）。
 - **绝不跟随跳转**（`followRedirects=false`）：防止 Basic 凭据被 302 带去第三方域名。
 - **TOFU 证书固定「只增不减」**：系统信任锚永远先校验，用户确认的指纹只是**额外**放行；不得改成「信任所有证书」。
-- **绝不并发 `PUT`**（单飞 + 合并）；**要不要发请求只由内容哈希决定**；**只有失败才有重试间隔**。
+- **绝不并发 `PUT`**（单飞 + 合并）；**要不要发请求只由「目标身份 + 内容哈希」决定**（目标变化会清空上传基线）；**只有失败才有重试间隔**。
 - **保存即尝试上传；打开应用只读盘**（不检测、不联网）。
 - **口令不得出现在日志 / Toast / 状态区 / 通知**（错误详情必须先 `sanitize`）。
 - **明文 http 的风险提示必须保留**（其为自建 NAS 刻意支持）；「信任用户 CA」也是刻意配置 —— 不要以「更安全」为由收紧到让用户连不上自己的服务器。
