@@ -2,7 +2,6 @@ package moe.hellowidget
 
 import android.content.Context
 import android.graphics.Color
-import moe.hellowidget.MainActivity.Companion.prefs
 
 /**
  * 编辑器（编辑页）颜色设置：浅色模式 / 深色模式各自的背景色与文字色。

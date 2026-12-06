@@ -71,6 +71,11 @@ class SyncActivity : AppCompatActivity() {
         binding.syncSave.setOnClickListener { saveFromFields() }
         binding.syncNow.setOnClickListener {
             if (saveFromFields()) {
+                // 2026-12-06 审计 C-03：手动同步也要有系统兜底。
+                // 保存路径早已 SyncRetry.schedule；这条路径旧实现只起前台服务，
+                // 首次配置后手动点「立即同步」失败时没有任何持久化任务记得“还欠一次上传”。
+                // 立即同步成功时 SyncManager 会 cancel 掉它，不存在多余请求。
+                SyncRetry.schedule(this)
                 SyncLauncher.request(this, SyncTrigger.MANUAL)
                 renderStatus()
             }
@@ -229,14 +234,20 @@ class SyncActivity : AppCompatActivity() {
                 }
                 getString(text, formatTime(successAt))
             }
-            SyncEngine.RESULT_FAILED ->
+            SyncEngine.RESULT_FAILED -> {
                 // v8.1.0：失败时间取"上次访问云端"（失败一定更新它）；升级瞬间可能还没写过，
                 // 这时退回上次成功时间，宁可显示一个真实的旧时间，也不要显示「从未」。
+                // 2026-12-06 审计 C-06：详细原因已经在 SyncManager 里 sanitize 后落盘，
+                // 这里把它补在错误类别后，进程重启后仍能看到“服务器到底回了什么”。
+                val reason = SyncErrorText.ofName(this, SyncSettings.lastError(this)) ?: ""
+                val detail = SyncSettings.lastErrorDetail(this)
+                val reasonText = if (detail.isBlank()) reason else "$reason（$detail）"
                 getString(
                     R.string.sync_status_failed,
                     formatTime(if (contactAt > 0) contactAt else successAt),
-                    SyncErrorText.ofName(this, SyncSettings.lastError(this)) ?: ""
+                    reasonText
                 )
+            }
             else -> getString(R.string.sync_status_never)
         }
     }

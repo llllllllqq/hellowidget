@@ -273,7 +273,7 @@ object SyncManager {
             // 记下锚点。它是诊断数据，不参与任何判断；唯一会略微高估的场合是"纯本地失败"
             // （例如读盘或构造客户端就抛了），而那种失败远比网络失败罕见。
             SyncSettings.setLastServerContactAt(context, System.currentTimeMillis())
-            SyncSettings.recordFailure(context, error)
+            SyncSettings.recordFailure(context, error, safeDetail)
             SyncNotifier.showUploadFailedToast(context, error, safeDetail)
             SyncNotifier.notifyFailure(context, error, safeDetail)
             SyncStatus.Failed(System.currentTimeMillis(), error, safeDetail).also { _status.value = it }

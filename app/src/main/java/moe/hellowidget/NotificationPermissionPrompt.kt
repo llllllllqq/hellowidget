@@ -102,5 +102,5 @@ internal object NotificationPermissionPrompt {
     }
 
     private fun prefs(context: Context) =
-        context.getSharedPreferences(MainActivity.PREFS_NAME, Context.MODE_PRIVATE)
+        context.prefs
 }

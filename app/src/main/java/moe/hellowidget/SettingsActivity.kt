@@ -18,7 +18,6 @@ import androidx.appcompat.content.res.AppCompatResources
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
-import moe.hellowidget.MainActivity.Companion.prefs
 import moe.hellowidget.databinding.ActivitySettingsBinding
 import java.util.Locale
 

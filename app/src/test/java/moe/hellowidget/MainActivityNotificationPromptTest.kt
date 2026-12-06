@@ -47,7 +47,7 @@ class MainActivityNotificationPromptTest {
 
     @Before
     fun setUp() {
-        app.getSharedPreferences(MainActivity.PREFS_NAME, Context.MODE_PRIVATE)
+        app.getSharedPreferences(APP_PREFS_NAME, Context.MODE_PRIVATE)
             .edit().clear().commit()
         shadowOf(notificationManager).setNotificationsEnabled(true)
         shadowOf(app).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)

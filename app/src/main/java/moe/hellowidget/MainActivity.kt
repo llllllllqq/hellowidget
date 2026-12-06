@@ -475,14 +475,12 @@ class MainActivity : AppCompatActivity() {
     override fun onOptionsItemSelected(item: MenuItem): Boolean = when (item.itemId) {
         // 打开设置页（小组件外观 + 编辑器配色）
         R.id.action_appearance -> {
-            openingSettings = true
-            startActivity(Intent(this, SettingsActivity::class.java))
+            openSettingsAfterSaving(Intent(this, SettingsActivity::class.java))
             true
         }
         // 打开 WebDAV 同步设置页
         R.id.action_webdav -> {
-            openingSettings = true
-            startActivity(SyncActivity.intent(this))
+            openSettingsAfterSaving(SyncActivity.intent(this))
             true
         }
         // 立即上传：先落盘再以 MANUAL 触发（用户当下意图，不并入正在执行的那一趟同步）
@@ -514,6 +512,41 @@ class MainActivity : AppCompatActivity() {
         val caret = undoHistory.undo(binding.editor.text) ?: return
         binding.editor.setSelection(caret)
         refreshUndoAction()
+    }
+
+    /**
+     * 打开设置/同步页前先落盘：写盘失败就留在编辑页，不能把未保存内容带进后台。
+     *
+     * 旧实现先 `startActivity()`，再把保存交给 `onStop()`；而 `openingSettings=true` 时
+     * `onStop()` 用 `notifyFailure=false` 静默保存。于是写盘失败时用户看不到任何提示，
+     * 编辑页已被设置页覆盖；若进程随后被回收，未落盘内容就丢了（2026-12-06 审计 C-02）。
+     *
+     * 关键时序：
+     *  - 先置 `openingSettings`、`savedOnLeave`，避免保存期间 `onStop()` 再触发一次；
+     *  - 保存成功后才 `startActivity()`；失败则清回标志、留在编辑页（Toast 已由 saveContent 弹出）；
+     *  - 保存与同步启动仍在 Activity 可见时完成，不依赖 `onStop()` 的 FGS 豁免窗口。
+     */
+    private fun openSettingsAfterSaving(intent: Intent) {
+        if (openingSettings) return
+        openingSettings = true
+        if (!shouldPersist()) {
+            // 还没加载出内容、用户也没输入过：磁盘上已有完整数据，无需保存
+            startActivity(intent)
+            return
+        }
+        savedOnLeave = true
+        saveContent(
+            notifyFailure = true,
+            syncTrigger = SyncTrigger.CLOSE_EDITOR,
+            reason = SaveReason.SETTINGS
+        ) { ok ->
+            if (ok) {
+                startActivity(intent)
+            } else {
+                savedOnLeave = false
+                openingSettings = false
+            }
+        }
     }
 
     /**
@@ -866,6 +899,7 @@ class MainActivity : AppCompatActivity() {
         LEAVE_FOCUS("leave-focus"),
         LEAVE_HINT("leave-hint"),
         STOP("onStop"),
+        SETTINGS("settings"),
         NIGHT_MODE("night-mode"),
         MANUAL("manual"),
         OTHER("other")
@@ -997,9 +1031,6 @@ class MainActivity : AppCompatActivity() {
     }
 
     companion object {
-        const val PREFS_NAME = "hello_prefs"
-        const val KEY_SAVED_TEXT = "saved_text"
-
         /** v8.0.1：保存路径埋点与诊断日志的 TAG（`adb logcat -s MainActivity` 即可看全部退出路径） */
         private const val TAG = "MainActivity"
 
@@ -1009,8 +1040,5 @@ class MainActivity : AppCompatActivity() {
          * 撤回次数仍然不设上限）。
          */
         const val MAX_CONTENT_CHARS = 10_000
-
-        val Context.prefs
-            get() = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     }
 }

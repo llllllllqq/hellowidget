@@ -108,6 +108,16 @@ class SyncSettingsTest {
     }
 
     @Test
+    fun recordFailure_persistsDetailAndSuccessClearsIt() {
+        SyncSettings.recordFailure(context, WebDavError.UNAUTHORIZED, "  401 bad token  ")
+        assertEquals(WebDavError.UNAUTHORIZED.name, SyncSettings.lastError(context))
+        assertEquals("401 bad token", SyncSettings.lastErrorDetail(context))
+
+        SyncSettings.recordSuccess(context, "hash-1", 1_735_689_600L)
+        assertEquals("成功必须清掉上一次失败详情", "", SyncSettings.lastErrorDetail(context))
+    }
+
+    @Test
     fun lastUploadedHash_isNullBeforeTheFirstUpload() {
         SyncSettings.resetRuntimeState(context)
         assertNull("从未上传过：第一次同步必须无条件上传", SyncSettings.lastUploadedHash(context))
@@ -169,7 +179,7 @@ class SyncSettingsTest {
         assertNull("地址为空时不应拿到配置", SyncSettings.config(context))
 
         // 非法的 scheme 同样拿不到配置（避免把请求发到莫名其妙的地方）
-        context.getSharedPreferences(MainActivity.PREFS_NAME, Context.MODE_PRIVATE)
+        context.getSharedPreferences(APP_PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putString(SyncSettings.KEY_BASE_URL, "ftp://x/y/")
             .apply()

@@ -6,6 +6,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.util.Log
 import androidx.annotation.VisibleForTesting
+import kotlinx.coroutines.CancellationException
 import moe.hellowidget.SyncRetryJobService
 
 /**
@@ -258,10 +259,8 @@ object SyncRetry {
         val again = try {
             // 依旧走 SyncManager 的互斥锁：与前台服务路径串行，绝不并发 PUT
             val status = SyncManager.performSync(appContext, SyncTrigger.CLOSE_EDITOR)
-            val retry = shouldReschedule(status)
-            if (retry) {
-                val used = attempts + 1
-                SyncSettings.setRetryAttempts(appContext, used)
+            if (shouldReschedule(status)) {
+                val used = recordAttempt(appContext)
                 Log.i(
                     TAG,
                     "系统重试任务执行结果：$status（已用 $used/$MAX_ATTEMPTS 次，${
@@ -270,11 +269,25 @@ object SyncRetry {
                 )
                 used < MAX_ATTEMPTS
             } else {
-                // 传上去了（或本来就没改动）：预算归零
+                // 传上去了（或本来就没改动）：预算归零，清掉预计时刻
                 SyncSettings.setRetryAttempts(appContext, 0)
+                SyncSettings.setNextRetryAt(appContext, 0L)
                 Log.i(TAG, "系统重试任务执行结果：$status（结束）")
                 false
             }
+        } catch (e: CancellationException) {
+            // 协程取消不是“失败”，不消耗预算；让 JobService 按 onStopJob 的语义处理
+            throw e
+        } catch (e: Throwable) {
+            // 未预期异常也必须留下终态、消耗预算：旧实现直接 again=true，能无限重排
+            val used = recordAttempt(appContext)
+            SyncSettings.recordFailure(
+                appContext,
+                WebDavError.IO,
+                "未预期异常（${e.javaClass.simpleName}）"
+            )
+            Log.w(TAG, "系统重试任务异常（已用 $used/$MAX_ATTEMPTS 次）", e)
+            used < MAX_ATTEMPTS
         } finally {
             running = false
         }
@@ -285,6 +298,47 @@ object SyncRetry {
      * 「暂时性失败」的定义已提到 [isTransient]（v8.0.3）：窗口内快速重试与这里
      * 必须用同一条判据，否则两处会悄悄分叉。
      */
+
+    /**
+     * 记一次“这次没成功、还要再试”的重试预算，并更新预计补传时刻。
+     *
+     * 所有失败路径都必须走这里：分类后的暂时性失败、未预期异常、系统在 onStopJob 里
+     * 要求重排。旧实现只在第一条路径递增，另外两条可以绕过 5 次上限无限重排。
+     *
+     * @return 已经用掉的次数（1..MAX_ATTEMPTS）。
+     */
+    @VisibleForTesting
+    internal fun recordAttempt(
+        context: Context,
+        nowMs: Long = System.currentTimeMillis()
+    ): Int {
+        val used = (SyncSettings.retryAttempts(context) + 1).coerceAtMost(MAX_ATTEMPTS)
+        SyncSettings.setRetryAttempts(context, used)
+        if (used < MAX_ATTEMPTS) {
+            // 下一次退避：60s、120s、240s、480s；与 JobScheduler 的指数退避同量级
+            SyncSettings.setNextRetryAt(context, nowMs + backoffDelayMs(used))
+        } else {
+            SyncSettings.setNextRetryAt(context, 0L)
+        }
+        return used
+    }
+
+    /** 第 `attempt` 次失败后的预计等待（1 → 60s，2 → 120s，依此类推，封顶 16 分钟）。 */
+    @VisibleForTesting
+    internal fun backoffDelayMs(attempt: Int): Long =
+        BACKOFF_MS * (1L shl (attempt - 1).coerceIn(0, 4))
+
+    /** JobService 的兜底 catch：未预期异常也必须消耗预算，不能无限重排。 */
+    internal fun recordUnexpectedFailure(context: Context): Boolean {
+        val used = recordAttempt(context)
+        Log.w(TAG, "系统重试任务未预期异常（已用 $used/$MAX_ATTEMPTS 次）")
+        SyncSettings.recordFailure(
+            context,
+            WebDavError.IO,
+            "未预期异常"
+        )
+        return used < MAX_ATTEMPTS
+    }
 
     private fun scheduler(context: Context): JobScheduler? = try {
         context.getSystemService(Context.JOB_SCHEDULER_SERVICE) as? JobScheduler

@@ -13,7 +13,6 @@ import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import kotlinx.coroutines.runBlocking
-import moe.hellowidget.MainActivity.Companion.prefs
 import moe.hellowidget.sync.SyncConfig
 import moe.hellowidget.sync.SyncEngine
 import moe.hellowidget.sync.SyncRetry
@@ -145,21 +144,39 @@ class MainActivityTopBarTest {
     /** 需求 1 续：两个设置入口依然打开原来的两个设置页 */
     @Test
     fun appearanceAndWebdavEntries_stillOpenTheirScreens() {
-        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
-
-        assertTrue(activity.onOptionsItemSelected(RoboMenuItem(R.id.action_appearance)))
+        // C-02 之后打开设置页要等异步保存完成，因此每个入口用独立的 Activity，
+        // 避免第一个入口的 openingSettings 挡住第二个入口。
+        val appearanceActivity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        awaitEditorEnabled(appearanceActivity)
+        assertTrue(appearanceActivity.onOptionsItemSelected(RoboMenuItem(R.id.action_appearance)))
+        val appearanceStarted = awaitStartedActivity(appearanceActivity)
         assertEquals(
             "「设置」必须打开设置页（小组件外观 + 编辑器配色）",
             SettingsActivity::class.java.name,
-            shadowOf(activity).nextStartedActivity.component?.className
+            appearanceStarted?.component?.className
         )
 
-        assertTrue(activity.onOptionsItemSelected(RoboMenuItem(R.id.action_webdav)))
+        val webdavActivity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        awaitEditorEnabled(webdavActivity)
+        assertTrue(webdavActivity.onOptionsItemSelected(RoboMenuItem(R.id.action_webdav)))
+        val webdavStarted = awaitStartedActivity(webdavActivity)
         assertEquals(
             "「WebDAV 同步」必须打开 WebDAV 设置页",
             SyncActivity::class.java.name,
-            shadowOf(activity).nextStartedActivity.component?.className
+            webdavStarted?.component?.className
         )
+    }
+
+    /** 等 write→onDone→startActivity 这条主线程链走完；返回 null 表示超时。 */
+    private fun awaitStartedActivity(activity: android.app.Activity): android.content.Intent? {
+        val deadline = System.currentTimeMillis() + 5_000
+        while (System.currentTimeMillis() < deadline) {
+            shadowOf(Looper.getMainLooper()).idle()
+            val started = shadowOf(activity).nextStartedActivity
+            if (started != null) return started
+            Thread.sleep(10)
+        }
+        return null
     }
 
     /**

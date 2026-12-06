@@ -2,7 +2,6 @@ package moe.hellowidget
 
 import android.app.Application
 import android.util.TypedValue
-import moe.hellowidget.MainActivity.Companion.prefs
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith

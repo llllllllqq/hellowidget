@@ -4,13 +4,16 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.LooperMode
+import org.robolectric.fakes.RoboMenuItem
 import org.robolectric.shadows.ShadowToast
 
 /**
@@ -50,6 +53,37 @@ class MainActivityWriteFailureTest {
         assertEquals(
             "内容必须还在编辑器里，让用户能重试或自行复制",
             "即将写入失败的新内容",
+            editorOf(activity).text.toString()
+        )
+        assertEquals(
+            "必须提示保存失败",
+            activity.getString(R.string.save_failed),
+            ShadowToast.getTextOfLatestToast()
+        )
+        assertEquals("磁盘上的旧内容不能被破坏", "旧内容", runBlocking { ContentStore.read() })
+    }
+
+    @Test
+    fun settingsEntryWriteFailure_staysOnTheEditorAndShowsTheFailure() {
+        assertTrue("前置条件：磁盘可写", runBlocking { ContentStore.write("旧内容") })
+
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        awaitEditorEnabled(activity)
+        editorOf(activity).setText("写失败时不能把内容带进设置页")
+
+        ContentStore.writeOverride = { false }
+        assertTrue(
+            "菜单事件必须被消费",
+            activity.onOptionsItemSelected(RoboMenuItem(R.id.action_appearance))
+        )
+        awaitMainIdle { ShadowToast.getTextOfLatestToast() != null }
+
+        assertNull("写盘失败时不得打开设置页", shadowOf(activity).nextStartedActivity)
+        assertFalse("写盘失败时不得销毁编辑页", activity.isFinishing)
+        assertEquals(
+            "未保存的内容必须还在编辑器里",
+            "写失败时不能把内容带进设置页",
             editorOf(activity).text.toString()
         )
         assertEquals(

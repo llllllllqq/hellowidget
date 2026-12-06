@@ -1,7 +1,7 @@
 package moe.hellowidget.sync
 
 import android.content.Context
-import moe.hellowidget.MainActivity.Companion.prefs
+import moe.hellowidget.prefs
 
 /**
  * WebDAV 同步的全部持久化状态（沿用应用已有的 `hello_prefs`）。
@@ -33,6 +33,7 @@ object SyncSettings {
 
     const val KEY_LAST_RESULT = "sync_last_result"
     const val KEY_LAST_ERROR = "sync_last_error"
+    const val KEY_LAST_ERROR_DETAIL = "sync_last_error_detail"
     const val KEY_LAST_SERVER_CONTACT_AT = "sync_last_server_contact_at"
     const val KEY_LAST_SUCCESS_AT = "sync_last_success_at"
     const val KEY_LAST_UPLOADED_HASH = "sync_last_uploaded_hash"
@@ -61,6 +62,9 @@ object SyncSettings {
     const val KEY_LAUNCH_NOTE_AT = "sync_last_launch_note_at"
 
     const val DEFAULT_FILE_NAME = "note.txt"
+
+    /** 状态区展示的失败详情上限；详情在进入这里之前已经 sanitize。 */
+    private const val MAX_ERROR_DETAIL_CHARS = 500
 
     // ------------------------------------------------------------ 基本配置
 
@@ -133,6 +137,10 @@ object SyncSettings {
         context.prefs.getString(KEY_LAST_RESULT, SyncEngine.RESULT_NEVER) ?: SyncEngine.RESULT_NEVER
 
     fun lastError(context: Context): String = context.prefs.getString(KEY_LAST_ERROR, "") ?: ""
+
+    /** 上一次失败经过 sanitize / 截断的详细原因；空 = 没有可展示的细节。 */
+    fun lastErrorDetail(context: Context): String =
+        context.prefs.getString(KEY_LAST_ERROR_DETAIL, "") ?: ""
 
     /**
      * v8.1.0：**最后一次真的访问云端**的时刻（发出过 PUT / MKCOL，或那次尝试以失败告终）。
@@ -234,6 +242,7 @@ object SyncSettings {
         val editor = context.prefs.edit()
             .putString(KEY_LAST_RESULT, SyncEngine.RESULT_SUCCESS)
             .putString(KEY_LAST_ERROR, "")
+            .remove(KEY_LAST_ERROR_DETAIL)
             .putLong(KEY_LAST_SUCCESS_AT, System.currentTimeMillis())
             .putString(KEY_LAST_UPLOADED_HASH, uploadedHash)
             .putLong(KEY_LAST_UPLOADED_TS, uploadedTs)
@@ -252,11 +261,21 @@ object SyncSettings {
             null
         }
 
-    fun recordFailure(context: Context, error: WebDavError) {
-        context.prefs.edit()
+    /**
+     * 记录一次失败。`detail` 必须已经过 [moe.hellowidget.sync.SyncManager] 的 sanitize；
+     * 这里只做长度截断，避免把超长响应体写进 SharedPreferences 或状态区。
+     */
+    fun recordFailure(context: Context, error: WebDavError, detail: String? = null) {
+        val editor = context.prefs.edit()
             .putString(KEY_LAST_RESULT, SyncEngine.RESULT_FAILED)
             .putString(KEY_LAST_ERROR, error.name)
-            .apply()
+        val trimmed = detail?.trim()?.take(MAX_ERROR_DETAIL_CHARS).orEmpty()
+        if (trimmed.isEmpty()) {
+            editor.remove(KEY_LAST_ERROR_DETAIL)
+        } else {
+            editor.putString(KEY_LAST_ERROR_DETAIL, trimmed)
+        }
+        editor.apply()
     }
 
     /** 清空全部云端运行时状态（不动用户填的地址、口令与证书 pin）；目标变化时也走这里。 */
@@ -264,6 +283,7 @@ object SyncSettings {
         context.prefs.edit()
             .remove(KEY_LAST_RESULT)
             .remove(KEY_LAST_ERROR)
+            .remove(KEY_LAST_ERROR_DETAIL)
             .remove(KEY_LAST_SERVER_CONTACT_AT)
             .remove(KEY_LAST_SUCCESS_AT)
             .remove(KEY_LAST_UPLOADED_HASH)

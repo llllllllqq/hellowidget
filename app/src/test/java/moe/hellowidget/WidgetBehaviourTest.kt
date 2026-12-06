@@ -15,7 +15,6 @@ import android.widget.FrameLayout
 import android.widget.ListView
 import android.widget.TextView
 import kotlinx.coroutines.runBlocking
-import moe.hellowidget.MainActivity.Companion.prefs
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull

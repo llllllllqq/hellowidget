@@ -319,6 +319,11 @@ class SyncRetryTest {
         val again = SyncRetry.runOnce(context)
 
         assertTrue("超时属于暂时性失败，应当再试", again)
+        assertEquals(1, SyncSettings.retryAttempts(context))
+        assertTrue(
+            "重排后必须更新预计补传时刻，否则状态页会显示过去的时刻",
+            SyncSettings.nextRetryAt(context) > System.currentTimeMillis()
+        )
     }
 
     @Test
@@ -392,6 +397,46 @@ class SyncRetryTest {
         SyncSettings.resetRuntimeState(context)
 
         assertEquals(0, SyncSettings.retryAttempts(context))
+    }
+
+    @Test
+    fun recordAttempt_backsOffAndClearsTheEstimateAtTheBudgetLimit() {
+        SyncSettings.setRetryAttempts(context, 0)
+        val now = 1_000_000L
+
+        for (used in 1..SyncRetry.MAX_ATTEMPTS) {
+            assertEquals(used, SyncRetry.recordAttempt(context, now))
+            val expected = if (used < SyncRetry.MAX_ATTEMPTS) {
+                now + SyncRetry.backoffDelayMs(used)
+            } else {
+                0L
+            }
+            assertEquals(
+                "第 $used 次失败后的预计补传时刻",
+                expected,
+                SyncSettings.nextRetryAt(context)
+            )
+        }
+        assertEquals(SyncRetry.MAX_ATTEMPTS, SyncSettings.retryAttempts(context))
+    }
+
+    @Test
+    fun unexpectedFailure_alsoConsumesTheBudget() {
+        SyncSettings.setRetryAttempts(context, SyncRetry.MAX_ATTEMPTS - 1)
+
+        val again = SyncRetry.recordUnexpectedFailure(context)
+
+        assertFalse("最后一次预算被未预期异常用掉后必须停下", again)
+        assertEquals(SyncRetry.MAX_ATTEMPTS, SyncSettings.retryAttempts(context))
+        assertEquals("预算耗尽时不再显示预计时刻", 0L, SyncSettings.nextRetryAt(context))
+    }
+
+    @Test
+    fun backoffDelay_isCappedSoItCannotOverflow() {
+        assertEquals(60_000L, SyncRetry.backoffDelayMs(1))
+        assertEquals(120_000L, SyncRetry.backoffDelayMs(2))
+        assertEquals(960_000L, SyncRetry.backoffDelayMs(5))
+        assertTrue(SyncRetry.backoffDelayMs(100) > 0)
     }
 
     // ------------------------------------------------------------ 声明层面

@@ -47,9 +47,10 @@ class SyncRetryJobService : JobService() {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                // 任何意外都按"还值得再试"处理：内容还在本地，不会丢
+                // 任何意外都按“还值得再试”处理，但必须消耗重试预算；
+                // 旧实现直接 again=true，未预期异常可以无限重排（2026-12-06 审计 C-04）。
                 Log.w(TAG, "系统重试任务异常", e)
-                true
+                SyncRetry.recordUnexpectedFailure(applicationContext)
             }
             jobFinished(params, again)
         }
@@ -72,13 +73,27 @@ class SyncRetryJobService : JobService() {
         } else {
             -1
         }
+        if (!withinBudget) {
+            Log.i(
+                TAG,
+                "系统重试任务被系统停止（jobId=${params.jobId} stopReason=$stopReason），" +
+                    "重试预算已用完，不再重排"
+            )
+            SyncDiagnostics.logSnapshot(this, "兜底任务被停止")
+            return false
+        }
+        // 系统在任务执行前叫停（没网 / 让路）也会重排；旧实现不递增预算，
+        // 反复停止可以绕过 5 次上限。这里把它算作一次尝试，并更新预计时刻。
+        val used = SyncRetry.recordAttempt(this)
+        val reschedule = used < SyncRetry.MAX_ATTEMPTS
         Log.i(
             TAG,
             "系统重试任务被系统停止（jobId=${params.jobId} stopReason=$stopReason），" +
-                if (withinBudget) "按退避重排" else "重试预算已用完，不再重排"
+                if (reschedule) "已用 $used/${SyncRetry.MAX_ATTEMPTS} 次，按退避重排"
+                else "已用 $used/${SyncRetry.MAX_ATTEMPTS} 次，预算用完，不再重排"
         )
         SyncDiagnostics.logSnapshot(this, "兜底任务被停止")
-        return withinBudget
+        return reschedule
     }
 
     override fun onDestroy() {
