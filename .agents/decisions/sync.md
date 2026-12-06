@@ -117,3 +117,13 @@
 - **Watch out**：不要简化回「只看哈希」；零请求空跑也要写回目标身份；`saveConfig` 收到的是归一化后的 `baseUrl` / `fileName`，比较时不要再自行改尾斜杠；`resetRuntimeState` 必须同时删身份键。
 - **SUPERSEDES**：D6 中「请求只由内容哈希决定」的部分。
 - **Source**：2026-12-06 审计 C-01、`SyncSettings.destinationKey`、`SyncManager.uploadOnce`、`SyncManagerUploadTest.destinationChange_withUnchangedContent_uploadsToTheNewTarget`
+
+### D11: 重试预算覆盖所有失败路径，预计时刻随退避更新
+
+- **What**：`SyncRetry.recordAttempt` 成为唯一预算入口：暂时性失败、未预期异常、`SyncRetryJobService.onStopJob` 的系统重排都递增 1 次；每次重排按 60s/120s/240s/480s 更新 `nextRetryAt`，到第 5 次清零。
+- **Why**：2026-12-06 审计 C-04/C-05：旧实现只在「已分类的暂时性失败」递增预算，`JobService` 捕获未预期异常后直接 `again=true`，`onStopJob` 也只按未变化的计数重排，三条路径都能绕过 5 次上限；同时 `nextRetryAt` 只在首次 `schedule` 写一次，退避后状态页会显示过去的时刻。
+- **Alternatives**：只在 `runOnce` 递增（漏掉异常与 stop）；不显示绝对时刻只显示「已排队」（诊断信息变少）；让系统自己算时间、不落盘（`JobInfo` 不暴露绝对截止时刻）。
+- **Chosen**：所有失败路径统一 `recordAttempt`；用与系统退避同量级的 60s 起步、指数增长、封顶 16 分钟的时刻估算。
+- **Tradeoffs**：`onStopJob` 在任务尚未执行时被系统叫停也会消耗一次预算（可能提前停）；极端情况下 `onStopJob` 与正在执行的 `runOnce` 各记一次，预算消耗更快；`nextRetryAt` 仍是估算，实际执行由系统调度。
+- **Watch out**：新增失败路径必须走 `recordAttempt`，不要直接 `setRetryAttempts`；`recordAttempt` 到上限时必须把 `nextRetryAt` 清零，否则状态页会显示一个不会发生的时刻。
+- **Source**：2026-12-06 审计 C-04/C-05、`SyncRetry.recordAttempt`、`SyncRetryJobService.onStopJob`、`SyncRetryTest.recordAttempt_backsOffAndClearsTheEstimateAtTheBudgetLimit`

@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import argparse
+import glob
 import re
 import sys
 import xml.etree.ElementTree as ET
@@ -45,7 +46,19 @@ REQUIRED_DOCS = ("docs/README.md", "docs/agent-environment.md")
 STRINGS_ZH = ROOT / "app" / "src" / "main" / "res" / "values" / "strings.xml"
 STRINGS_EN = ROOT / "app" / "src" / "main" / "res" / "values-en" / "strings.xml"
 STRING_TAGS = {"string", "plurals", "string-array"}
+COVERAGE_ROOTS = (
+    "app/src/main/java",
+    "app/src/main/res",
+    "app/src/test",
+    "app/src/androidTest",
+    "tools",
+    ".github/scripts",
+)
+COVERAGE_FILES = ("app/src/main/AndroidManifest.xml",)
 MODULE_RE = re.compile(r"^###\s+`([a-z0-9][a-z0-9/-]*)`\s*$", re.MULTILINE)
+MODULE_BLOCK_RE = re.compile(r"^### `([a-z0-9][a-z0-9/-]*)`\s*\n(.*?)(?=^### `|\Z)", re.MULTILINE | re.DOTALL)
+PATH_LINE_RE = re.compile(r"^- \*\*路径\*\*：(.+)$", re.MULTILINE)
+PATH_TOKEN_RE = re.compile(r"`([^`]+)`")
 VERIFIED_RE = re.compile(r"^> Verified: \d{4}-\d{2}-\d{2}", re.MULTILINE)
 MAINTAINED_RE = re.compile(r"^> Maintained: \d{4}-\d{2}-\d{2}", re.MULTILINE)
 DISTILLED_RE = re.compile(r"^> Last distilled: \d{4}-\d{2}-\d{2}", re.MULTILINE)
@@ -156,6 +169,61 @@ def check_decision(module_id: str, report: Report) -> None:
     hit = LINE_REF_RE.search(text)
     if hit:
         report.error(f"{rel} 含行号引用（会漂移）: {hit.group(0)}")
+
+
+def module_path_globs() -> dict[str, list[str]]:
+    """从 MODULES.md 的「路径」行解析出可展开的 glob。"""
+    text = read(MODULES_FILE)
+    modules: dict[str, list[str]] = {}
+    for block in MODULE_BLOCK_RE.finditer(text):
+        module_id, body = block.group(1), block.group(2)
+        line = PATH_LINE_RE.search(body)
+        if not line:
+            continue
+        patterns: list[str] = []
+        for token in PATH_TOKEN_RE.findall(line.group(1)):
+            value = token.strip()
+            if not value:
+                continue
+            if value.startswith(("app/", ".github/", "docs/", "tools/", ".agents/", "gradle/")):
+                pattern = value
+            elif value.endswith(".kt"):
+                pattern = "app/src/main/java/moe/hellowidget/" + value
+            elif value.endswith(".py"):
+                pattern = "tools/" + value
+            else:
+                pattern = value
+            if pattern.endswith("/"):
+                pattern += "**"
+            patterns.append(pattern)
+        modules[module_id] = patterns
+    return modules
+
+
+def check_paths(report: Report) -> None:
+    """源码文件必须至少落在一个模块的路径里；防止新文件静默游离在地图之外。"""
+    modules = module_path_globs()
+    covered: set[Path] = set()
+    for patterns in modules.values():
+        for pattern in patterns:
+            for hit in glob.glob(str(ROOT / pattern), recursive=True):
+                path = Path(hit)
+                if path.is_file():
+                    covered.add(path.resolve().relative_to(ROOT))
+    targets: list[Path] = []
+    for root in COVERAGE_ROOTS:
+        base = ROOT / root
+        if base.is_dir():
+            targets.extend(
+                path
+                for path in base.rglob("*")
+                if path.is_file() and "__pycache__" not in path.parts and path.suffix != ".pyc"
+            )
+    targets.extend(ROOT / rel for rel in COVERAGE_FILES)
+    for path in targets:
+        rel = path.resolve().relative_to(ROOT)
+        if rel not in covered:
+            report.error(f"{rel.as_posix()} 没有被任何模块的 `路径` 覆盖")
 
 
 def string_keys(path: Path, report: Report) -> set[str]:
@@ -286,6 +354,7 @@ def main() -> int:
 
     check_skills(report)
     check_docs(report)
+    check_paths(report)
     check_strings(report)
     check_links(report)
 

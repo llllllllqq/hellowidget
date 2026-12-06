@@ -2,6 +2,7 @@
 
 > 静态现状快照，不是决策历史。决策见 `.agents/decisions/app/settings.md`。
 > Verified: 2026-12-05
+> Maintained: 2026-12-06（仅更新 prefs 入口，未全量复核）
 
 ## 职责
 
@@ -41,7 +42,7 @@
 
 ## 依赖
 
-- `WidgetSettings` / `EditorSettings`：外观读写的唯一入口，都落在 `hello_prefs`（`MainActivity.prefs`）。
+- `WidgetSettings` / `EditorSettings`：外观读写的唯一入口，都落在 `hello_prefs`（`AppPreferences` / `Context.prefs`）。
 - `TextWidgetProvider.updateWidgets`：设置持久化后刷新桌面小组件。
 - `PackageManager` / `PackageInfoCompat`：关于页版本号（不用 `BuildConfig`）。
 - `WebView` + `WebViewClient`：关于页渲染；`androidx.core` 的 `DrawableCompat` / `ViewCompat` / `PackageInfoCompat`。

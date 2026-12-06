@@ -96,7 +96,7 @@ git push -u origin HEAD
 gh run list --branch qa/<...> --limit 5
 ```
 
-- `quality` 还会跑 `tools/check_knowledge.py`（结构/链接/地图预算/双语键集合）与 `tools/check_commits.py`（新提交决策块）；结构或提交不合规会直接红。
+- `quality` 还会跑 `tools/check_knowledge.py`（结构/链接/地图预算/双语键集合/源码路径覆盖）与 `tools/check_commits.py`（新提交决策块）；结构或提交不合规会直接红。
 - **失败时**读 job 日志定位根因；区分产品缺陷与测试写错；修因，不删断言、不放宽 CI。
 - 流水线细节与关于页门禁见 [`.agents/maps/build.md`](.agents/maps/build.md)；发布步骤见 §5。
 

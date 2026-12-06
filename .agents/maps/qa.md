@@ -2,12 +2,13 @@
 
 > 静态现状快照，不是决策历史。决策见 `.agents/decisions/build.md`（测试策略与发布一同记录）。
 > Verified: 2026-12-05
+> Maintained: 2026-12-06（仅更新用例计数口径，未全量复核）
 > Maintained: 2026-12-06（仅更新自检条目，未全量复核）
 
 ## 职责
 
 - 两层测试：**JVM / Robolectric**（CI `quality` job，`:app:testDebugUnitTest`）与**仪器化**（CI `instrumented` job，模拟器 API 35 / 36，跑 debug 包）。
-- 数量以 CI 为准：JVM **196** 条、仪器化每个 API 腿 **21** 条（`app/src/test` 里 29 个用例类 + 3 个支撑文件；`app/src/androidTest` 里 5 个用例类 + 1 个诊断工具）。
+- 数量以 CI 为准：JVM 条数见对应 run 的 `tests=...`（数字不写死）；仪器化每个 API 腿 **21** 条（`app/src/test` 里 29 个用例类 + 3 个支撑文件；`app/src/androidTest` 里 5 个用例类 + 1 个诊断工具）。
 - 覆盖主题：正文存储契约、编辑页保存闸门与撤回、顶栏几何与配色、小组件组装、同步编排 / 重试 / TOFU 证书固定、WebDAV 真机端到端、关于页与构建期资产。
 - 定位原则：断言**行为**而非实现；能在 JVM 上用真实 Socket / 真 Activity 生命周期钉住的，就不放到模拟器上。
 

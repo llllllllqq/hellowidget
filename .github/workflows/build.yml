@@ -414,7 +414,20 @@ jobs:
           SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           BT="$(ls -d "$SDK"/build-tools/*/ 2>/dev/null | sort -V | tail -1)"
           "${BT}apksigner" verify --print-certs "$APK"
-          echo "release APK: $APK（apksigner 校验通过）"
+          # 2026-12-06 审计 CI-02：签名“有效”不等于“还是同一把钥匙”。
+          # 固定 release 证书的 SHA-256（公开信息，不是 secret）；密钥轮换时必须显式改这里。
+          EXPECTED_RELEASE_CERT_SHA256="792438297becb9b5bb99b06462490e9ebf3759f5bc1905a99e3a19de1063d9a0"
+          ACTUAL_RELEASE_CERT_SHA256=$(
+            "${BT}apksigner" verify --print-certs "$APK" |
+              sed -n 's/.*certificate SHA-256 digest: //p' |
+              head -1 |
+              tr '[:upper:]' '[:lower:]'
+          )
+          if [ "$ACTUAL_RELEASE_CERT_SHA256" != "$EXPECTED_RELEASE_CERT_SHA256" ]; then
+            echo "::error::release 签名证书 SHA-256 不一致：expected=$EXPECTED_RELEASE_CERT_SHA256 actual=$ACTUAL_RELEASE_CERT_SHA256"
+            exit 1
+          fi
+          echo "release APK: $APK（apksigner 校验通过，证书 SHA-256 连续）"
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2

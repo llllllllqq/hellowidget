@@ -106,3 +106,13 @@
 - **Tradeoffs**：用户无法从 UI 确认「刚刚那次保存成功了」，只能通过小组件内容间接确认。
 - **Watch out**：不要以「给用户反馈」为由把成功 toast 加回来；`SaveToastTest` 盯着。
 - **Source**：v7.7.0 `8057d10`
+
+### D10: 打开设置/同步页前先保存，失败留在编辑页
+
+- **What**：顶栏「设置」「WebDAV 同步」不再先 `startActivity()` 再由 `onStop()` 静默保存；改为 `openSettingsAfterSaving()`：先 `saveContent(notifyFailure=true, reason=SETTINGS)`，成功后才打开目标页，失败则复位 `openingSettings` / `savedOnLeave` 并留在编辑页。
+- **Why**：2026-12-06 审计 C-02：旧路径在 `openingSettings=true` 时让 `onStop()` 用 `notifyFailure=false` 保存，写盘失败没有任何提示，编辑页已被设置页覆盖；进程若随后被回收，未落盘内容就丢了。这与 D5「保存失败不关窗」的语义不一致。
+- **Alternatives**：保持先跳转、失败后显示持久错误状态；只在设置页返回时提示；禁止在保存完成前跳转但允许 `loadFailed` 时跳转。前两者仍会让用户离开编辑页，第三者会在读失败时把用户困住。
+- **Chosen**：保存成功才跳转；`shouldPersist()` 为 false（尚未读到内容且没输入过）时直接跳转，不写盘；失败时留在编辑页并复用 `save_failed` Toast。
+- **Tradeoffs**：打开设置页会多等一次原子写盘（通常几十毫秒）；保存期间用户按 Home 时失败 Toast 可能在后台出现，但内容仍在编辑器里。
+- **Watch out**：不要在保存回调前 `startActivity()`；失败必须复位 `openingSettings`/`savedOnLeave`，否则后续保存入口会被抑制；`SaveReason.SETTINGS` 只用于日志。
+- **Source**：2026-12-06 审计 C-02、`MainActivity.openSettingsAfterSaving`、`MainActivityWriteFailureTest.settingsEntryWriteFailure_staysOnTheEditorAndShowsTheFailure`

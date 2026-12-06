@@ -2,6 +2,7 @@
 
 > 静态现状快照，不是决策历史。决策见 `.agents/decisions/app/editor.md`。
 > Verified: 2026-12-05
+> Maintained: 2026-12-06（仅更新设置页保存与 SaveReason，未全量复核）
 
 ## 职责
 
@@ -12,7 +13,7 @@
 
 ## 关键类型
 
-- **`MainActivity`**（`app/src/main/java/moe/hellowidget/MainActivity.kt`）：编辑页全部编排。关键状态：`loadCompleted`、`contentLoaded`、`loadFailed`、`editorTouched`、`postCreateDone`、`undoListenerAttached`、`freshEntry`、`savedOnLeave`、`exitingByBack`、`openingSettings`、`notificationPromptActive`、`awaitingNotificationPermission`、`nightSwitchSaving`、`lastNightMode`、`imeRequestCount`（测试可见）。关键方法：`onContentLoaded`、`onContentLoadFailed`、`installLoadedContent`、`saveContent`、`shouldPersist`、`shouldSaveOnLeave`、`installBackHandler`、`handleNightModeSwitch`、`applyEditorAppearance`、`applyTopBarColors`、`applySystemBarInsets`、`requestImeShow`、`undoLastEdit`、`uploadToCloudNow`。`SaveReason` 枚举（BACK / LEAVE_FOCUS / LEAVE_HINT / STOP / NIGHT_MODE / MANUAL / OTHER）只用于日志与诊断。
+- **`MainActivity`**（`app/src/main/java/moe/hellowidget/MainActivity.kt`）：编辑页全部编排。关键状态：`loadCompleted`、`contentLoaded`、`loadFailed`、`editorTouched`、`postCreateDone`、`undoListenerAttached`、`freshEntry`、`savedOnLeave`、`exitingByBack`、`openingSettings`、`notificationPromptActive`、`awaitingNotificationPermission`、`nightSwitchSaving`、`lastNightMode`、`imeRequestCount`（测试可见）。关键方法：`onContentLoaded`、`onContentLoadFailed`、`installLoadedContent`、`saveContent`、`shouldPersist`、`shouldSaveOnLeave`、`installBackHandler`、`handleNightModeSwitch`、`applyEditorAppearance`、`applyTopBarColors`、`applySystemBarInsets`、`requestImeShow`、`undoLastEdit`、`uploadToCloudNow`。`SaveReason` 枚举（BACK / LEAVE_FOCUS / LEAVE_HINT / STOP / SETTINGS / NIGHT_MODE / MANUAL / OTHER）只用于日志与诊断。
 - **`EditorSettings`**（object）：`hello_prefs` 中浅色 / 深色两套编辑器背景与文字色（`KEY_LIGHT_BG` / `KEY_LIGHT_TEXT` / `KEY_DARK_BG` / `KEY_DARK_TEXT`，默认白底黑字 / 黑底白字），`bg(context, nightMode)` 与 `textColor(context, nightMode)` 按当前模式取一组；`Color.TRANSPARENT` 表示「无背景」（跟随窗口底色）。与小组件颜色相互独立。
 - **`UndoHistory`**（internal class，实现 `TextWatcher`）：逐次文本变更的**差分**历史，不存整份快照。`starts` / `insertedLengths` 两个 `IntArray`（×2 扩容，初始 128）+ `removedTexts`（`ArrayList<String>`，插入类编辑共享空串）；`depth` 即可撤回步数。`canUndo`、`size`、`undo(editable): Int?`（返回撤回落点，无历史返回 null）。`applying` 排除撤回自身产生的变更；`beforeTextChanged` 缓存 `pendingRemoved`，`onTextChanged` 入栈并跳过 `before == 0 && count == 0`。
 - **`UndoHistoryViewModel`**（ViewModel）：唯一职责是让 `UndoHistory` 活过配置变更（旋转 / 深色模式重建 / 字体缩放），`history` 是唯一成员。只在主线程使用，历史不落盘。
@@ -37,7 +38,7 @@
 4. 收尾副作用：`ContentStore.takeCorruptionNotice()` 有值时提示一次（带备份文件名）；记 `SyncDiagnostics.logSnapshot` 与 `SyncSettings.launchNote` 日志；`maybeAskNotificationPermission()`。**此处不发任何同步请求。**
 5. 读失败（`ContentRead.Failed`）：`onContentLoadFailed` 置 `loadFailed = true`、`loadCompleted = false`，编辑器保持禁用并 `setText("")`，提示 `editor_load_failed`。
 6. 编辑：`maxLengthFilter` 实时约束（净增长超过 `MAX_CONTENT_CHARS = 10_000` 时截断并 `notifyTooLong()`，2 秒限流；纯删除永远放行且不提示）；第二个 `TextWatcher.onTextChanged` 置 `editorTouched = true`，`afterTextChanged` 调 `refreshUndoAction()`；`UndoHistory` 作为 watcher 记录每一步差分。
-7. 保存触发点统一进 `saveContent(notifyFailure, syncTrigger, reason, onDone)`：返回键（BACK）、失焦（LEAVE_FOCUS）、`onUserLeaveHint`（LEAVE_HINT）、`onStop`（STOP）、深色模式（NIGHT_MODE）、立即上传（MANUAL）。
+7. 保存触发点统一进 `saveContent(notifyFailure, syncTrigger, reason, onDone)`：返回键（BACK）、失焦（LEAVE_FOCUS）、`onUserLeaveHint`（LEAVE_HINT）、`onStop`（STOP）、打开设置/同步页（SETTINGS）、深色模式（NIGHT_MODE）、立即上传（MANUAL）。
 8. `saveContent` 两道闸门：`loadFailed` → 拒绝；`!loadCompleted && !editorTouched` → 拒绝（「立即上传」不过 `shouldPersist`，靠这里兜住）。通过后取 `binding.editor.text.toString()`，在**主线程**调 `ContentStore.nextSaveSequence()` 取号。
 9. `ContentStore.saveScope`（应用级 IO 作用域，不随 Activity 销毁）里：`ContentStore.write(text, sequence)` → 成功且有 trigger 时先 `SyncRetry.schedule(appContext)`，**再**立刻 `SyncLauncher.request(appContext, trigger)`（留在 IO 续体内，不跨主线程，以免花掉「可见 → 后台」启动前台服务的豁免窗口）→ 打一行 `保存完成` 日志（含 reason / 写盘 / trigger / 是否已启动同步）。
 10. 回主线程：写失败则 `savedOnLeave = false`（允许后续离开时机重试）；无论成败都 `TextWidgetProvider.updateWidgets()`；`notifyFailure && !ok` 时 Toast `save_failed`；最后 `onDone(ok)`。
@@ -76,7 +77,7 @@
 - **字号与配色每次回前台重设**：`applyEditorAppearance` 用 `WidgetSettings.fontSp` 以 sp 设字号（跟随系统字体缩放），同时设文字色、`editor_scroll` 背景（透明则透出窗口底色）、hint 色（文字色 + alpha 128）。
 - **insets 只消费一次**：根布局监听器最后返回 `WindowInsetsCompat.CONSUMED`，子 View 不再收到 insets；新控件需要 insets 必须在这里一并处理。
 - **IME**：根布局底部 padding 取 `max(bars.bottom, ime.bottom)`；键盘可见且编辑器已启用但无焦点时，`keepEditorFocusedWhileImeVisible` 把焦点拉回；`requestImeShow` 用 `WindowInsetsControllerCompat.show(ime())` 而非 `showSoftInput`，且只在「解禁 + 聚焦」之后调用。
-- **保存失败不关窗、不重建**：返回键失败留在编辑页并复位 `exitingByBack`；深色模式保存失败取消 `recreate()`；两者都复位 `savedOnLeave` 以便重试。
+- **保存失败不关窗、不重建、不进设置页**：返回键失败留在编辑页并复位 `exitingByBack`；深色模式保存失败取消 `recreate()`；打开设置/同步页先 `saveContent`，失败时复位 `savedOnLeave` / `openingSettings` 并留在编辑页。
 - **保存成功没有提示**：只有写失败（`save_failed`）、读失败、超限、损坏这几类才弹 Toast。
 - **打开应用只读盘**：`onContentLoaded` 里没有同步 / 哈希检测调用。
 - **重入与去重**：`exitingByBack` 防返回键重入；`savedOnLeave` 让失焦与 `onStop` 只保存一次；`openingSettings` / `isChangingConfigurations` 区分应用内跳转与配置变更；权限弹窗期间（`notificationPromptActive` / `awaitingNotificationPermission`）抑制失焦保存，避免「打开即写盘 + 上传」。

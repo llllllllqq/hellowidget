@@ -26,7 +26,7 @@
 
 开发环境（缓存、只读 HOME、`android docs`、`gh`）见 [`agent-environment.md`](agent-environment.md)；它是工具说明，不是产品规则。
 
-结构/双语键/提交自检：`python3 tools/check_knowledge.py`、`python3 tools/check_commits.py <base> HEAD`；CI 的 `quality` job 会跑。
+结构/双语键/路径/提交自检：`python3 tools/check_knowledge.py`、`python3 tools/check_commits.py <base> HEAD`；CI 的 `quality` job 会跑。
 
 ## 历史报告（`docs/reports/`，冻结）
 

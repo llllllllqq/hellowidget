@@ -2,6 +2,7 @@
 
 > 静态现状快照，不是决策历史。决策见 `.agents/decisions/app/storage.md`。
 > Verified: 2026-12-05
+> Maintained: 2026-12-06（仅更新 prefs 入口，未全量复核）
 
 ## 职责
 
@@ -49,7 +50,7 @@
 - `androidx.datastore` 的 `datastore-core`（1.2.1，自定义 `Serializer` + `DataStoreFactory`）。
 - kotlinx.coroutines：`Mutex`、`SupervisorJob`、`Dispatchers.IO`、`flow.first`、`AtomicLong`。
 - 平台：`java.io.File`、`java.util.zip.CRC32`、`SharedPreferences`（`hello_prefs`，`MODE_PRIVATE`）。
-- 仓库内耦合：`Context.prefs` 扩展属性定义在 `MainActivity.Companion`（`PREFS_NAME = "hello_prefs"`），因此存储层反向依赖编辑页的伴生对象；`MainActivity.MAX_CONTENT_CHARS = 10_000` 是输入层的字符上限。
+- 仓库内耦合：`Context.prefs` 扩展属性定义在 `AppPreferences`（`hello_prefs`），存储层不再依赖编辑页；`MainActivity.MAX_CONTENT_CHARS = 10_000` 是输入层的字符上限。
 - 下游消费者：`MainActivity`、`TextWidgetService`、`SyncManager`、`SyncSettings`、`EditorSettings`、`WidgetSettings`、`NotificationPermissionPrompt`（后四者只读写 `hello_prefs`）。
 
 ## 不变量与坑

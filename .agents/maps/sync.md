@@ -41,7 +41,7 @@
 - `SyncConfig`：归一化后的目录地址（必以 `/` 结尾）、文件名模板、用户名、口令、TOFU 指纹；派生 `directoryUrl`、`historyFileName`、`historyFileUrl`、`historyFilePattern`、`isCleartext`、`host`。
 - `SyncConfigValidator`：只接受 `http`/`https`（缺失 scheme 不自动补）、补尾部 `/`、拒绝 query/fragment、剔除 URL 里的 userinfo、校验文件名（≤128、禁 `/ \ : * ? " < > |`、拒绝恰为 `.` 或 `..`）。
 - `UrlCodec.encodePathSegment`：按 UTF-8 逐字节百分号编码，只保留 RFC 3986 unreserved（空格编成 `%20` 而不是 `+`）。
-- `SyncSettings`：`hello_prefs` 的全部读写。键包括 `sync_enabled`、`sync_base_url`、`sync_file_name`、`sync_username`、`sync_password`、`sync_tls_pin_sha256`、`sync_tls_pending_pin`、`sync_last_result`、`sync_last_error`、`sync_last_server_contact_at`、`sync_last_success_at`、`sync_last_uploaded_hash`、`sync_last_uploaded_ts`、`sync_retry_attempts`、`sync_next_retry_at`、`sync_last_success_uploaded`、`sync_last_launch_note(_at)`。
+- `SyncSettings`：`hello_prefs` 的全部读写。键包括 `sync_enabled`、`sync_base_url`、`sync_file_name`、`sync_username`、`sync_password`、`sync_tls_pin_sha256`、`sync_tls_pending_pin`、`sync_last_result`、`sync_last_error`、`sync_last_server_contact_at`、`sync_last_success_at`、`sync_last_uploaded_hash`、`sync_last_uploaded_ts`、`sync_last_uploaded_destination`、`sync_last_error_detail`、`sync_retry_attempts`、`sync_next_retry_at`、`sync_last_success_uploaded`、`sync_last_launch_note(_at)`。
 - 口令明文存 prefs；备份规则显式 include `sharedpref`，因此口令会随系统备份/换机迁移离机。
 
 ### 传输
@@ -57,7 +57,7 @@
 ### 重试与通知
 
 - `SyncRetry`：JobScheduler 兜底。固定 `JOB_ID`、`NETWORK_TYPE_ANY`、`setMinimumLatency(30s)`、`setBackoffCriteria(60s, EXPONENTIAL)`、`setPersisted(true)`；`MAX_ATTEMPTS = 5`。
-- `schedule` 由 `MainActivity.saveContent` 在写盘成功后、启动上传前调用；已有待执行任务时不重排，只重置预算；`cancel` 在成功后撤销并清零 `nextRetryAt`。
+- `schedule` 由 `MainActivity.saveContent` 与 `SyncActivity` 的「立即同步」调用；已有待执行任务时不重排，只重置预算；`cancel` 在成功后撤销并清零 `nextRetryAt`。`recordAttempt` 是所有失败路径（暂时性失败 / 未预期异常 / onStopJob 重排）的唯一预算入口，并更新预计补传时刻。
 - `runOnce` 先查 `isReady` 与预算，再用 `SyncManager.performSync(CLOSE_EDITOR)`（无窗口回调）执行；`running` 期间忽略 `cancel`，避免取消自己导致重排死循环。
 - `SyncWindowRetry`：纯函数 `shouldRetry`（最多 2 次、仅暂时性错误、失败须发生在开始后 20s 内）与 `delayBeforeNext`（1s、3s）。
 - `SyncNotifier`：`webdav_sync`（LOW、静音、前台服务强制通知，id `ID_PROGRESS`）与 `webdav_sync_failure`（HIGH、id `ID_FAILURE`）。
@@ -101,8 +101,8 @@
 16. 前台窗口内（`onWindowPhase != null`）：每次失败后由 `SyncWindowRetry.shouldRetry` 决定是否退避重试，重试前把通知正文改成「网络不稳，正在重试（n/2）…」，成功后恢复默认文案。
 17. 窗口内没救回来才落回第 15 步；系统重试任务仍在（30s 最短延迟 + 60s 起指数退避），会接手补传。
 18. 前台服务收尾：无论成功/失败/`Skipped`，`stopForeground(REMOVE)` + `stopSelf(startId)`，返回 `START_NOT_STICKY`；`onTimeout`（shortService 约 3 分钟）立即 `stopSelf`，`onDestroy` 取消协程，内容不丢、由兜底任务补。
-19. 系统任务路径：`runOnce` 查 `isReady` 与 `retryAttempts < MAX_ATTEMPTS`；`shouldReschedule` 为 true 才递增预算并请求重排，成功/跳过归零预算。
-20. 界面反馈：`SyncActivity` 收集 `SyncManager.status`；状态行另显示 `lastSuccessAt`/`lastServerContactAt`、重试队列（含 `nextRetryAt`）或预算耗尽、启动通道 token、诊断快照。
+19. 系统任务路径：`runOnce` 查 `isReady` 与 `retryAttempts < MAX_ATTEMPTS`；`shouldReschedule` 为 true、未预期异常、`onStopJob` 要求重排都走 `recordAttempt` 计入预算并更新 `nextRetryAt`；成功后归零预算并清预计时刻。
+20. 界面反馈：`SyncActivity` 收集 `SyncManager.status`；状态行另显示 `lastSuccessAt`/`lastServerContactAt`、重试队列（含 `nextRetryAt`）或预算耗尽、启动通道 token、诊断快照；失败时追加 `lastErrorDetail`（已 sanitize、截断 500 字）。
 
 ## 依赖
 
@@ -123,7 +123,7 @@
 - **TOFU 只增不减**：系统信任锚永远先校验，指纹只是额外放行；指纹不匹配时会话仍交给系统校验，绝不「信任所有证书」；新指纹只写 pending，必须用户确认。
 - **绝不并发 PUT**：`SyncManager` 的 `Mutex` 覆盖整个 `doSync`，前台服务与 JobScheduler 共用同一把锁。
 - **要不要发请求由「目标身份 + 内容哈希」决定**：`uploadOnce` 先比 `lastUploadedDestination`；一致时才用 `SyncEngine.hasLocalChanges` 比内容。目标变化会清空哈希与身份，因此同一内容也会向新目标发一次 PUT。「本地无改动」也走 `Success`，但 `uploaded=false` 且不更新 `lastServerContactAt`；升级前没有身份键的老数据会保守重传一次。
-- **只有失败才有重试间隔**：成功（含零请求空跑）会 `SyncRetry.cancel` 并清零预算；代码中**不存在**节流闸门/最小同步间隔（30 分钟、1 分钟的闸门均已不在代码中）。
+- **只有失败才有重试间隔**：成功（含零请求空跑）会 `SyncRetry.cancel` 并清零预算；代码中**不存在**节流闸门/最小同步间隔（30 分钟、1 分钟的闸门均已不在代码中）。重试预算 5 次是硬上限：暂时性失败、未预期异常、系统在 `onStopJob` 里要求重排都计入。
 - 唯一间隔：`SyncWindowRetry` 的 1s/3s，以及 JobScheduler 的 30s 最短延迟与 60s 起指数退避。
 - **口令不入日志/界面/通知**：`SyncManager.sanitize(detail, password)` 把口令替换成 `***` 后才进日志、Toast、失败通知。
 - URL 归一化会剥掉 userinfo，避免把 `https://user:pass@host/` 里的凭据写进 prefs 或显示到界面。

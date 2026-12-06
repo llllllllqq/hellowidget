@@ -2,6 +2,7 @@
 
 > 静态现状快照，不是决策历史。决策见 `.agents/decisions/app/widget.md`。
 > Verified: 2026-12-05
+> Maintained: 2026-12-06（仅更新 prefs 入口，未全量复核）
 
 ## 职责
 
@@ -43,7 +44,7 @@
 ## 依赖
 
 - 存储：`ContentStore.readResult()` 与 `ContentRead`（小组件唯一的数据来源）；工厂运行在本应用进程，直接读同一份 DataStore 文件。
-- 设置：`MainActivity.Companion.prefs`（`hello_prefs`）与 `WidgetSettings`；编辑页 `applyEditorAppearance` 用同一个 `fontSp` 以 SP 设置编辑器字号。
+- 设置：`AppPreferences`（`hello_prefs`）与 `WidgetSettings`；编辑页 `applyEditorAppearance` 用同一个 `fontSp` 以 SP 设置编辑器字号。
 - 平台：`AppWidgetManager`、`RemoteViews`、`RemoteViewsService` / `RemoteViewsFactory`、`PendingIntent`、`AppWidgetProvider`、`BroadcastReceiver`。
 - 资源：`R.layout.widget_layout` / `widget_list_item` / `widget_preview`、`R.id.widget_root` / `widget_list` / `widget_item_text`、`R.string.widget_empty_hint` / `widget_read_failed` / `widget_preview_sample` / `widget_description`。
 
