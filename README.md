@@ -2,7 +2,7 @@
 
 一个轻量 Android 应用：**文本编辑器 + 桌面小组件**。在应用里输入文本，退出后内容以**可上下滚动的小部件**形式展示在桌面，支持自定义外观，且**零后台进程、数据永不损坏**。
 
-当前版本：**v8.6.3**（versionCode 46，compileSdk 36 / minSdk 24 / targetSdk 36）
+当前版本：**v8.7.0**（versionCode 47，compileSdk 36 / minSdk 24 / targetSdk 36）
 
 ## 功能特性
 
@@ -29,18 +29,19 @@
 
 ## 版本历史
 
-当前版本：**v8.6.3** —— 清空审计 TODO，并补发布门禁：
+当前版本：**v8.7.0** —— 清理已知边界，并补齐发布门禁：
 
-- 打开设置 / 同步页前先保存，失败留在编辑页；手动同步也排系统兜底任务。
-- 重试预算覆盖未预期异常与 `onStopJob` 重排，预计补传时刻随退避更新；失败详情落盘并在状态区展示。
-- Release 增加签名证书 SHA-256 连续性校验；低层模块改用 `AppPreferences`，不再依赖 `MainActivity`。
-- JVM 206 条；API 35/36 仪器化各 21 条；qa run [47592082325](https://github.com/llllllllqq/hellowidget/actions/runs/47592082325)。
+- 写盘失败提示只在前台弹，保存期间按 Home 不再后台补弹；C-02 残余闭环。
+- 重试预算同一轮只记一次；`isScheduled` 查不到刚排任务时保留原截止时刻；C-04 残余闭环。
+- Release 冒烟扩到 API 35/36，新增 versionCode/tag 单调性门禁；证书 SHA-256 支持仓库变量；aapt2 按数字版本排序。
+- 新增空便签 0 字节 PUT、后台不弹 Toast、预算幂等、截止时刻保留等回归断言。
+- JVM **210** 条；API 35/36 仪器化各 **21** 条；qa run [47595067605](https://github.com/llllllllqq/hellowidget/actions/runs/47595067605)。
 
 最近三版：
 
+- **v8.6.3**：清空审计 TODO，补签名连续性、关于页门禁与路径覆盖。
 - **v8.6.2**：关于页第一行加仓库地址。
 - **v8.6.1**：小组件字号改按 px 下发 + `MY_PACKAGE_REPLACED` 刷新；设置页底部两个按钮统一为长方形文字按钮。
-- **v8.6.0**：设置页新增「关于 / 帮助」离线页；构建期生成 README / LICENSE / 第三方许可 / 隐私声明的离线快照。
 
 更早的 v8.5.6 及以前（含起因、证据、边界）见 **[CHANGELOG.md](CHANGELOG.md)**。
 
