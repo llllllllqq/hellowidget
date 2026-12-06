@@ -93,7 +93,7 @@ instrumented(35,36) ────────────────────
 
 待验证（写清验什么、怎么验）：
 
-- **`check_release_version.py` 只在 main 的 release job 运行**：qa 分支可以跑本地脚本，但端到端「tag 冲突 / versionCode 回退会红」必须等一次 main 发布才能证明。
-- **`release_smoke.sh` 的进程/前台轮询**：已把固定 `sleep 6` 换成 30 秒上限轮询；慢 runner 上是否仍会「进程存活但首帧未完成」需下一次 CI 观察。
-- **API 36 release 包**：`release-smoke` 已加 36 腿；以该 job 的 `release_smoke` 日志与截图为准。
-- **`GenerateAboutAssets` 的 `PYTHON` 覆盖**：默认仍要求 `python3`；只有 CI 日志里 `md2html.py` 的 h2/代码块/表格计数一致才算真验过。
+- **`check_release_version.py` 只在 main 的 release job 运行**：qa 分支本地运行会因 `v8.6.3` 指向旧提交而失败（2026-12-06 已验证，说明门禁能拦住未升版的合并）；端到端 main 发布仍需一次版本 bump 后证明。
+- **`GenerateAboutAssets` 的 `PYTHON` 覆盖**：CI 默认 `python3` 路径已通过（run 47595067605 的 build job）；特殊环境用 `PYTHON` 覆盖的路径未验证。
+- **`release_smoke.sh` 的进程/前台轮询**：run 47595067605 的 API 35/36 两条腿都输出「进程存活 / MainActivity 已进入前台 / 无 FATAL」；慢 runner 的极端时序仍只能靠后续运行观察。
+- **API 36 release 包**：run 47595067605 的 `release-smoke` API 36 通过；截图与版本元数据（versionCode=46 / versionName=8.6.3 / targetSdk=36）见该 run artifact。
