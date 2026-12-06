@@ -58,8 +58,11 @@ abstract class GenerateAboutAssets : DefaultTask() {
     fun generate() {
         val out = outputDirectory.get().asFile
         out.mkdirs()
+        // 默认 `python3`；CI / 特殊环境可用 PYTHON 覆盖（例如只提供 `python` 的镜像）。
+        // 不自动回退到 `python`：那可能是 Python 2，静默跑出不同结果比构建失败更糟。
+        val python = System.getenv("PYTHON")?.takeIf { it.isNotBlank() } ?: "python3"
         val command = listOf(
-            "python3",
+            python,
             script.get().asFile.absolutePath,
             "--readme", readme.get().asFile.absolutePath,
             "--license", license.get().asFile.absolutePath,

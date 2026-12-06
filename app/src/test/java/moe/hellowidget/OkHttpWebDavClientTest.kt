@@ -83,6 +83,22 @@ class OkHttpWebDavClientTest {
         }
     }
 
+    /**
+     * 空便签要上传 **0 字节正文**：客户端不能把它变成缺省 Content-Length / 分块 / 省略 body，
+     * 否则服务端收到的语义会变。服务端/中间层如何处理 0 字节 PUT 仍属外部行为，这里只钉客户端。
+     */
+    @Test
+    fun put_emptyNote_sendsARealZeroLengthBody() {
+        StubHttpServer { StubHttpServer.Response(204, "No Content") }.use { server ->
+            clientFor(server).put(noteUrl(server), ByteArray(0))
+
+            assertEquals(listOf("PUT /dav/note.txt"), server.targets())
+            assertEquals("0", server.requests[0].header("content-length"))
+            assertEquals("正文必须真的是空字节，而不是 null/缺省", "", server.requests[0].bodyText())
+            assertNull("空正文不应改成 chunked", server.requests[0].header("transfer-encoding"))
+        }
+    }
+
     @Test
     fun put_encodesBasicAuthCredentialsAsUtf8() {
         // 旧实现按 UTF-8 编码 "$user:$pass"；OkHttp 的 Credentials.basic(user, pass) 默认

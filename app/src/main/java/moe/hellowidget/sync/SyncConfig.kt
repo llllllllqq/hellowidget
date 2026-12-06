@@ -18,7 +18,8 @@ data class SyncConfig(
      * 用户填写的文件名模板（不含路径分隔符），如 note.txt。
      *
      * v7.6 起它不再是「云端那一个文件的名字」，而是**前缀 + 扩展名**：
-     * 每次上传都会写成 `<前缀><unix 秒时间戳><扩展名>`，例如 `note1735689600.txt`。
+     * 每次上传都会写成 `<前缀><本地时间 yyyyMMdd_HHmmss_SSS><扩展名>`，
+     * 例如 `note20250101_080000_000.txt`；时间戳来源是毫秒值，不是秒。
      */
     val fileName: String,
     val username: String,

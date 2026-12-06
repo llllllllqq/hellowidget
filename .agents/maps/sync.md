@@ -57,7 +57,7 @@
 ### 重试与通知
 
 - `SyncRetry`：JobScheduler 兜底。固定 `JOB_ID`、`NETWORK_TYPE_ANY`、`setMinimumLatency(30s)`、`setBackoffCriteria(60s, EXPONENTIAL)`、`setPersisted(true)`；`MAX_ATTEMPTS = 5`。
-- `schedule` 由 `MainActivity.saveContent` 与 `SyncActivity` 的「立即同步」调用；已有待执行任务时不重排，只重置预算；`cancel` 在成功后撤销并清零 `nextRetryAt`。`recordAttempt` 是所有失败路径（暂时性失败 / 未预期异常 / onStopJob 重排）的唯一预算入口，并更新预计补传时刻。
+- `schedule` 由 `MainActivity.saveContent` 与 `SyncActivity` 的「立即同步」调用；已有待执行任务时不重排，只重置预算；查不到刚排任务时用已落盘的 `nextRetryAt` 算剩余延迟，不把截止时间再推后。`cancel` 在成功后撤销并清零 `nextRetryAt`。`recordAttemptOnce` 是同一轮唯一的预算入口（暂时性失败 / 未预期异常 / 取消 / onStopJob 共用一个标志），并更新预计补传时刻。
 - `runOnce` 先查 `isReady` 与预算，再用 `SyncManager.performSync(CLOSE_EDITOR)`（无窗口回调）执行；`running` 期间忽略 `cancel`，避免取消自己导致重排死循环。
 - `SyncWindowRetry`：纯函数 `shouldRetry`（最多 2 次、仅暂时性错误、失败须发生在开始后 20s 内）与 `delayBeforeNext`（1s、3s）。
 - `SyncNotifier`：`webdav_sync`（LOW、静音、前台服务强制通知，id `ID_PROGRESS`）与 `webdav_sync_failure`（HIGH、id `ID_FAILURE`）。
@@ -101,7 +101,7 @@
 16. 前台窗口内（`onWindowPhase != null`）：每次失败后由 `SyncWindowRetry.shouldRetry` 决定是否退避重试，重试前把通知正文改成「网络不稳，正在重试（n/2）…」，成功后恢复默认文案。
 17. 窗口内没救回来才落回第 15 步；系统重试任务仍在（30s 最短延迟 + 60s 起指数退避），会接手补传。
 18. 前台服务收尾：无论成功/失败/`Skipped`，`stopForeground(REMOVE)` + `stopSelf(startId)`，返回 `START_NOT_STICKY`；`onTimeout`（shortService 约 3 分钟）立即 `stopSelf`，`onDestroy` 取消协程，内容不丢、由兜底任务补。
-19. 系统任务路径：`runOnce` 查 `isReady` 与 `retryAttempts < MAX_ATTEMPTS`；`shouldReschedule` 为 true、未预期异常、`onStopJob` 要求重排都走 `recordAttempt` 计入预算并更新 `nextRetryAt`；成功后归零预算并清预计时刻。
+19. 系统任务路径：`runOnce` 查 `isReady` 与 `retryAttempts < MAX_ATTEMPTS`；`shouldReschedule` 为 true、未预期异常、执行中被取消都走 `recordAttemptOnce`；`onStopJob` 在 `running` 时只读本轮结果、不重复记账，在协程未开始时才自己记一次；成功后归零预算并清预计时刻。
 20. 界面反馈：`SyncActivity` 收集 `SyncManager.status`；状态行另显示 `lastSuccessAt`/`lastServerContactAt`、重试队列（含 `nextRetryAt`）或预算耗尽、启动通道 token、诊断快照；失败时追加 `lastErrorDetail`（已 sanitize、截断 500 字）。
 
 ## 依赖
@@ -123,7 +123,7 @@
 - **TOFU 只增不减**：系统信任锚永远先校验，指纹只是额外放行；指纹不匹配时会话仍交给系统校验，绝不「信任所有证书」；新指纹只写 pending，必须用户确认。
 - **绝不并发 PUT**：`SyncManager` 的 `Mutex` 覆盖整个 `doSync`，前台服务与 JobScheduler 共用同一把锁。
 - **要不要发请求由「目标身份 + 内容哈希」决定**：`uploadOnce` 先比 `lastUploadedDestination`；一致时才用 `SyncEngine.hasLocalChanges` 比内容。目标变化会清空哈希与身份，因此同一内容也会向新目标发一次 PUT。「本地无改动」也走 `Success`，但 `uploaded=false` 且不更新 `lastServerContactAt`；升级前没有身份键的老数据会保守重传一次。
-- **只有失败才有重试间隔**：成功（含零请求空跑）会 `SyncRetry.cancel` 并清零预算；代码中**不存在**节流闸门/最小同步间隔（30 分钟、1 分钟的闸门均已不在代码中）。重试预算 5 次是硬上限：暂时性失败、未预期异常、系统在 `onStopJob` 里要求重排都计入。
+- **只有失败才有重试间隔**：成功（含零请求空跑）会 `SyncRetry.cancel` 并清零预算；代码中**不存在**节流闸门/最小同步间隔（30 分钟、1 分钟的闸门均已不在代码中）。重试预算 5 次是硬上限：暂时性失败、未预期异常、执行中被取消、系统在 `onStopJob` 里要求重排都计入；同一轮最多记一次。
 - 唯一间隔：`SyncWindowRetry` 的 1s/3s，以及 JobScheduler 的 30s 最短延迟与 60s 起指数退避。
 - **口令不入日志/界面/通知**：`SyncManager.sanitize(detail, password)` 把口令替换成 `***` 后才进日志、Toast、失败通知。
 - URL 归一化会剥掉 userinfo，避免把 `https://user:pass@host/` 里的凭据写进 prefs 或显示到界面。
@@ -142,12 +142,12 @@
 
 ## 已知问题 / 待验证
 
-- **0 字节正文被视为合法内容**：`ContentSerializerTest` 明确「空内容 = 0 字节 payload + 4 字节 CRC」，所以空便签上传时 `PUT` 的 body 是 0 字节；同步层不特判，服务端/中间层对空 body 的处理未覆盖。
+- **0 字节正文被视为合法内容**：`ContentSerializerTest` 明确「空内容 = 0 字节 payload + 4 字节 CRC」，所以空便签上传时 `PUT` 的 body 是 0 字节；`OkHttpWebDavClientTest` 已钉客户端发出 `Content-Length: 0` 且不是 chunked，**服务端/中间层**对空 body 的处理仍未覆盖。
 - **父目录 fsync 不在本仓库覆盖范围**：`ContentStore` 依赖 DataStore 的「临时文件 + fsync + 原子重命名」；`fsync` 是否覆盖父目录项属于 DataStore 内部实现，静态代码无法证实，**待验证**（验证方式：读 DataStore 对应版本源码或构造掉电测试）。
-- **`isScheduled` 可能查不到刚排的任务**：`SyncRetry.schedule` 与 `isScheduled` 的 KDoc 都说明个别系统上 `getPendingJob` 对刚排任务返回 null；此时再次保存会重排并可能推后截止时间，属平台侧已知边界。
+- **`isScheduled` 可能查不到刚排的任务**：个别系统上 `getPendingJob` 对刚排任务返回 null；`schedule` 现在按已落盘的 `nextRetryAt` 算剩余延迟，重排不再把截止时间推后 30 秒，但「查不到」本身仍是平台边界。
 - **错误正文读取是尽力而为**：`OkHttpWebDavClient.errorBody` 只在有 `Content-Length` 或 `Transfer-Encoding: chunked` 时才读（上限 8 KiB），否则放弃正文；这类服务器的失败 detail 只剩状态码/原因短语。
-- **`SyncSettings.lastUploadedTs` 的 KDoc 仍写「unix 秒」**，而 `SyncEngine.nextUploadTimestamp` 与生产调用实际用**毫秒**；读代码时以毫秒为准，注释属陈旧描述。
 - **窗口内快速重试只在前台路径生效**：`SyncRetryJobService` 调 `performSync` 时 `onWindowPhase = null`，系统任务路径不做窗口内重试，只依赖自身退避与 5 次预算。
+- **`onStopJob` 与 `runOnce` 的极端交错**：已用单轮 `attemptRecorded` 标志避免各记一次；若系统在协程启动前叫停，由 `onStopJob` 记，`runOnce` 不会再记；反之由 `runOnce` 记。
 - **厂商 ROM / 待机分桶**：`SyncDiagnostics` 记录到真机可能返回公开 SDK 之外的 `EXEMPTED(5)`；个别 OEM 上 `getPendingJobReason` 可能未实现而返回 null；系统实际何时执行 30s 延迟任务不受应用控制，**需真机验证**。
 - **通知权限被拒**：同步照跑，但前台服务通知只出现在 Task Manager、失败通知不显示；`SyncActivity` 只在启用/保存时请求 `POST_NOTIFICATIONS`，没有权限时状态行仍可读。
 - **版本门控**：bucket/reason/expedited 分别 API 28/34/31 起可用；`SyncService.dataSync` 分支覆盖 API 29~33，API 24~28 传类型 0。这些分支的运行时行为无法靠 JVM 单测完全覆盖，仪器化测试仅跑 API 35/36。

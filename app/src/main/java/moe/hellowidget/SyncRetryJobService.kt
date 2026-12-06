@@ -41,6 +41,9 @@ class SyncRetryJobService : JobService() {
         }
         Log.i(TAG, "系统重试任务开始执行（jobId=${params.jobId} expedited=$expedited）")
         SyncDiagnostics.logSnapshot(this, "兜底任务开始")
+        // 2026-12-06 审计 C-04 残余：先给这一轮重置预算标志，再启动协程。
+        // 若系统在协程真正开始前就回调 onStopJob，计过的那一次不会被 runOnce 再记一遍。
+        SyncRetry.prepareJobRun()
         scope.launch {
             val again = try {
                 SyncRetry.runOnce(applicationContext)
@@ -82,9 +85,22 @@ class SyncRetryJobService : JobService() {
             SyncDiagnostics.logSnapshot(this, "兜底任务被停止")
             return false
         }
+        // 2026-12-06 审计 C-04 残余：任务正在执行时，预算由 runOnce 自己记（失败/取消各一次）；
+        // onStopJob 只按本轮结果决定是否重排，绝不再记一次，否则两条路径会各记一次。
+        // 协程尚未开始（running=false）时，这一轮还没人记账，由这里记。
+        if (SyncRetry.running) {
+            val reschedule = SyncRetry.runWantsReschedule
+            Log.i(
+                TAG,
+                "系统重试任务被系统停止（jobId=${params.jobId} stopReason=$stopReason），" +
+                    "执行中的这一趟自己记账；本轮结果 reschedule=$reschedule"
+            )
+            SyncDiagnostics.logSnapshot(this, "兜底任务被停止")
+            return reschedule
+        }
         // 系统在任务执行前叫停（没网 / 让路）也会重排；旧实现不递增预算，
         // 反复停止可以绕过 5 次上限。这里把它算作一次尝试，并更新预计时刻。
-        val used = SyncRetry.recordAttempt(this)
+        val used = SyncRetry.recordAttemptOnce(this)
         val reschedule = used < SyncRetry.MAX_ATTEMPTS
         Log.i(
             TAG,

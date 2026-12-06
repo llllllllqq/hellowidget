@@ -106,6 +106,31 @@ object SyncRetry {
         private set
 
     /**
+     * 本轮重试是否已经记过一次预算。
+     *
+     * 2026-12-06 审计 C-04 的残余：`onStopJob` 与正在执行的 `runOnce` 并发时，旧实现会各记
+     * 一次，5 次预算可能在 3 次真实失败内就被用完。现在两条路径共用 [recordAttemptOnce]，
+     * 同一轮最多只记一次。
+     */
+    private val attemptRecorded = AtomicBoolean(false)
+
+    /** 本轮执行结束时是否希望系统再排一次（undefined 时按 true 处理，避免漏掉重试）。 */
+    @VisibleForTesting
+    internal var runWantsReschedule: Boolean = true
+        private set
+
+    /** 由 `SyncRetryJobService.onStartJob` 置位，告诉 `runOnce` 不要再次重置预算标志。 */
+    @Volatile
+    private var jobRunPrepared = false
+
+    /** `onStartJob` 在启动协程前调用：为这一轮重置「已记预算」标志。 */
+    internal fun prepareJobRun() {
+        attemptRecorded.set(false)
+        runWantsReschedule = true
+        jobRunPrepared = true
+    }
+
+    /**
      * 确保系统里有一个待执行的重试任务。**写盘成功后立刻调用** —— 放在"触发上传之前"是有意的：
      * 接下来的触发可能根本没跑起来，那样就没有任何东西记得"还有内容没传上去"。
      * 上传成功后 [SyncManager] 会调用 [cancel] 把它撤销。
@@ -125,6 +150,10 @@ object SyncRetry {
      * （"编辑 → 退出 → 回来 → 再编辑 → 再退出"），兜底任务就**永远轮不到执行**。
      * 现在只要系统里已经有待执行任务，就保留它更早的截止时间，只把重试预算重置。
      *
+     * 个别系统上 `getPendingJob` 对刚排的任务返回 null（[isScheduled] 的已知边界）。
+     * 为不让这次「查不到」把截止时间再次推后，重排时用已落盘的 `nextRetryAt` 算**剩余延迟**；
+     * 只有没有未来截止时刻时才退回 [FIRST_RETRY_DELAY_MS]。
+     *
      * @return 系统是否**收下**了这个任务（`JobScheduler.RESULT_SUCCESS`）。
      *   注意"收下"不等于"查得到"：`getAllPendingJobs()` 在个别系统上查不到刚排的任务，
      *   因此返回值只用于诊断与测试，调用方不必据此改变行为。
@@ -143,6 +172,14 @@ object SyncRetry {
             Log.i(TAG, "已存在待执行的重试任务，保留其更早的截止时间，本次不重排")
             return true
         }
+        // 查不到任务不代表没有排上：用上次落盘的截止时刻算剩余延迟，避免把兜底又推后 30 秒。
+        val now = System.currentTimeMillis()
+        val previousDeadline = SyncSettings.nextRetryAt(appContext)
+        val minLatency = if (previousDeadline > now) {
+            previousDeadline - now
+        } else {
+            FIRST_RETRY_DELAY_MS
+        }
         return try {
             // build() 自己也会抛（缺 RECEIVE_BOOT_COMPLETED 权限、一个约束都没有等），
             // 所以它必须和 schedule() 一起被接住：这里抛出去会顺着调用方（保存路径）冒上去，
@@ -153,7 +190,7 @@ object SyncRetry {
                 // （真机实测："ACCESS_NETWORK_STATE required for jobs with a connectivity constraint"）。
                 // Manifest 里已经声明了它 —— 少了这个权限，整个自愈通道会静默失效。
                 .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
-                .setMinimumLatency(FIRST_RETRY_DELAY_MS)
+                .setMinimumLatency(minLatency)
                 // 注意参数顺序：官方签名是 (long initialBackoffMillis, @BackoffPolicy int backoffPolicy)
                 // —— 毫秒在前、策略在后（与直觉相反，写反了 build() 会抛 IllegalArgumentException）。
                 // 不设的话系统默认是 {30 秒, 指数退避}，这里显式写出来是为了"60 秒起步"可读可测
@@ -166,8 +203,8 @@ object SyncRetry {
                 // v8.1.0：记下"预计什么时候补传"，同步设置页据此显示。
                 // JobInfo 不暴露绝对截止时刻（只有 getMinLatencyMillis() 这种相对量），
                 // 所以只能排任务时自己算一份 —— 排查"任务为什么还没跑"时它比日志更直接。
-                SyncSettings.setNextRetryAt(appContext, System.currentTimeMillis() + FIRST_RETRY_DELAY_MS)
-                Log.i(TAG, "已排入系统重试任务（jobId=$JOB_ID，最短延迟 ${FIRST_RETRY_DELAY_MS / 1000}s）")
+                SyncSettings.setNextRetryAt(appContext, now + minLatency)
+                Log.i(TAG, "已排入系统重试任务（jobId=$JOB_ID，最短延迟 ${minLatency / 1000}s）")
                 true
             } else {
                 // 系统可以"收下但不排"（返回 RESULT_FAILURE，不抛异常）：绝不能把它当成功
@@ -242,14 +279,20 @@ object SyncRetry {
      */
     suspend fun runOnce(context: Context): Boolean {
         val appContext = context.applicationContext
+        // 由 JobService 启动时，prepareJobRun() 已经重置过；直接调用（测试）则在这里重置。
+        // 不能无条件重置：否则 onStopJob 在协程真正开始前记下的那一次会被抹掉，随后再记一次。
+        if (!jobRunPrepared) prepareJobRun()
+        jobRunPrepared = false
         if (!SyncLauncher.isReady(appContext)) {
             // 用户关掉同步或改坏了配置：再唤醒进程也没有意义
+            runWantsReschedule = false
             Log.i(TAG, "同步已被关闭或配置失效，重试任务结束")
             return false
         }
         val attempts = SyncSettings.retryAttempts(appContext)
         if (attempts >= MAX_ATTEMPTS) {
             // 预算用完就彻底停下：不做长期后台驻留，剩下的交给设置页的状态行与用户
+            runWantsReschedule = false
             Log.i(TAG, "自动重试已用完 $MAX_ATTEMPTS 次，停止唤醒进程（下次保存或手动上传会重新排）")
             return false
         }
@@ -260,27 +303,33 @@ object SyncRetry {
             // 依旧走 SyncManager 的互斥锁：与前台服务路径串行，绝不并发 PUT
             val status = SyncManager.performSync(appContext, SyncTrigger.CLOSE_EDITOR)
             if (shouldReschedule(status)) {
-                val used = recordAttempt(appContext)
+                val used = recordAttemptOnce(appContext)
+                runWantsReschedule = used < MAX_ATTEMPTS
                 Log.i(
                     TAG,
                     "系统重试任务执行结果：$status（已用 $used/$MAX_ATTEMPTS 次，${
                         if (used < MAX_ATTEMPTS) "将继续重试" else "已达上限，停止自动重试"
                     }）"
                 )
-                used < MAX_ATTEMPTS
+                runWantsReschedule
             } else {
                 // 传上去了（或本来就没改动）：预算归零，清掉预计时刻
+                runWantsReschedule = false
                 SyncSettings.setRetryAttempts(appContext, 0)
                 SyncSettings.setNextRetryAt(appContext, 0L)
                 Log.i(TAG, "系统重试任务执行结果：$status（结束）")
                 false
             }
         } catch (e: CancellationException) {
-            // 协程取消不是“失败”，不消耗预算；让 JobService 按 onStopJob 的语义处理
+            // 系统在任务执行中叫停（onStopJob）或进程销毁：这一轮也要消耗 1 次预算，
+            // 否则反复叫停可以绕过上限。onStopJob 在 running 时不再重复计数。
+            recordAttemptOnce(appContext)
+            runWantsReschedule = true
             throw e
         } catch (e: Throwable) {
             // 未预期异常也必须留下终态、消耗预算：旧实现直接 again=true，能无限重排
-            val used = recordAttempt(appContext)
+            val used = recordAttemptOnce(appContext)
+            runWantsReschedule = used < MAX_ATTEMPTS
             SyncSettings.recordFailure(
                 appContext,
                 WebDavError.IO,
@@ -328,9 +377,20 @@ object SyncRetry {
     internal fun backoffDelayMs(attempt: Int): Long =
         BACKOFF_MS * (1L shl (attempt - 1).coerceIn(0, 4))
 
+    /**
+     * 同一轮最多记一次预算（`onStopJob` 与 `runOnce` 可能并发调用）。
+     * 返回当前已用次数，调用方可据此决定是否继续重排。
+     */
+    internal fun recordAttemptOnce(context: Context): Int {
+        if (!attemptRecorded.compareAndSet(false, true)) {
+            return SyncSettings.retryAttempts(context)
+        }
+        return recordAttempt(context)
+    }
+
     /** JobService 的兜底 catch：未预期异常也必须消耗预算，不能无限重排。 */
     internal fun recordUnexpectedFailure(context: Context): Boolean {
-        val used = recordAttempt(context)
+        val used = recordAttemptOnce(context)
         Log.w(TAG, "系统重试任务未预期异常（已用 $used/$MAX_ATTEMPTS 次）")
         SyncSettings.recordFailure(
             context,

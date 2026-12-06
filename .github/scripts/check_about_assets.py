@@ -12,6 +12,7 @@ Usage: python3 .github/scripts/check_about_assets.py path/to/app-release.apk
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -19,12 +20,18 @@ import zipfile
 from pathlib import Path
 
 
+def _version_key(path: Path) -> tuple[int, ...]:
+    """按版本号（数字段）排序，不能用字符串排序："9.0.0" > "36.0.0" 是错的。"""
+    numbers = re.findall(r"\d+", path.parent.name)
+    return tuple(int(part) for part in numbers) if numbers else (0,)
+
+
 def find_aapt2() -> str:
     for key in ("ANDROID_HOME", "ANDROID_SDK_ROOT"):
         root = os.environ.get(key)
         if not root:
             continue
-        candidates = sorted(Path(root).glob("build-tools/*/aapt2"))
+        candidates = sorted(Path(root).glob("build-tools/*/aapt2"), key=_version_key)
         if candidates:
             return str(candidates[-1])
     found = shutil.which("aapt2")

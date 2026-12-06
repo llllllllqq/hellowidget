@@ -81,7 +81,7 @@
 
 | 分支 | 行为 |
 |---|---|
-| push `qa/**` | `quality` + `build` + `instrumented`(API 35/36) + `release-smoke`，**不发版** |
+| push `qa/**` | `quality` + `build` + `instrumented`(API 35/36) + `release-smoke`(API 35/36)，**不发版** |
 | push `main` | 上面全部 + `release`（tag = `v<versionName>`） |
 | PR / `workflow_dispatch` | 跑 `quality` + `build` + `instrumented` + `release-smoke`；`release` 不跑（fork 无 secrets 时 release 包未签名，流程不失败） |
 
@@ -108,7 +108,7 @@ gh run list --branch qa/<...> --limit 5
 2. `CHANGELOG.md` 顶部新增条目：**起因 / 改动 / 证据 / 边界**。
 3. `README.md` 的「当前版本」与受影响特性；相关 KDoc / XML 注释。
 4. 更新 `.agents/maps/` 与 `.agents/decisions/`（行为或取舍变了就必须动）。
-5. push `main`，等 `quality` / `build` / `instrumented`(API 35/36) / `release-smoke` / `release` 全绿；核对 Release 与 APK（版本、签名、about assets）。
+5. push `main`，等 `quality` / `build` / `instrumented`(API 35/36) / `release-smoke`(API 35/36) / `release` 全绿；release 会先跑 `check_release_version.py`，核对 Release 与 APK（版本、签名、about assets）。
 6. 汇报：改了什么、没做什么、边界、需要真机验收的步骤。
 
 签名、APK 门禁与 CI 细节见 [`.agents/maps/build.md`](.agents/maps/build.md)。

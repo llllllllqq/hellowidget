@@ -1,7 +1,7 @@
 # sync Decisions
 
 > 快照，真相源是 git 历史与 `CHANGELOG.md`。新决策追加，不改写历史。
-> Last distilled: 2026-12-05 (HEAD = fb91ff3)
+> Last distilled: 2026-12-06 (HEAD = 8f6f25a)
 
 ## 约束索引
 
@@ -14,6 +14,7 @@
 - **D7** — 保存后失败：前台窗口内快速重试 2 次；窗口外由 JobScheduler 一次性持久化任务兜底，最多 5 次（v7.9 / v8.0.3）
 - **D8** — 只有失败发 HIGH 通知；成功静默，只保留 Toast；前台服务通知是 Android 的硬要求（v8.5.6）
 - **D9** — 刻意支持明文 http 与用户安装的 CA，并保留风险提示（v7.2）
+- **D12** — 同一轮重试只记一次预算；查不到待执行任务时保留原截止时刻（2026-12-06）
 
 ## 详细
 
@@ -127,3 +128,14 @@
 - **Tradeoffs**：`onStopJob` 在任务尚未执行时被系统叫停也会消耗一次预算（可能提前停）；极端情况下 `onStopJob` 与正在执行的 `runOnce` 各记一次，预算消耗更快；`nextRetryAt` 仍是估算，实际执行由系统调度。
 - **Watch out**：新增失败路径必须走 `recordAttempt`，不要直接 `setRetryAttempts`；`recordAttempt` 到上限时必须把 `nextRetryAt` 清零，否则状态页会显示一个不会发生的时刻。
 - **Source**：2026-12-06 审计 C-04/C-05、`SyncRetry.recordAttempt`、`SyncRetryJobService.onStopJob`、`SyncRetryTest.recordAttempt_backsOffAndClearsTheEstimateAtTheBudgetLimit`
+
+
+### D12: 同一轮重试只记一次预算，重排保留原截止时刻
+
+- **What**：`SyncRetry` 增加单轮 `attemptRecorded` 标志与 `recordAttemptOnce`；`onStartJob` 先 `prepareJobRun`，`runOnce` 在失败/取消时记预算，`onStopJob` 在 `running` 时只读本轮 `runWantsReschedule`、不重复记；协程未开始时才由 `onStopJob` 记一次。`schedule` 在 `isScheduled` 查不到时用 `nextRetryAt` 算剩余延迟，而不是重新加 30 秒。
+- **Why**：2026-12-06 审计 C-04 残余：`onStopJob` 与正在执行的 `runOnce` 并发时可能各记一次，5 次预算提前用完；同时个别系统 `getPendingJob` 对刚排任务返回 null，重排会把截止时间反复推后。
+- **Alternatives**：只在 `runOnce` 记（协程还没开始就被停止时漏记）；只在 `onStopJob` 记（执行中取消/异常漏记）；查不到就无条件重排（推后截止时间）。
+- **Chosen**：单轮 CAS 标志 + 两条路径共享；截止时刻落盘并用于剩余延迟。
+- **Tradeoffs**：`onStopJob` 在预算刚好耗尽时可能多放行一次系统重排（下一次 `runOnce` 立即因预算停止）；`nextRetryAt` 仍是估算，实际执行由系统决定。
+- **Watch out**：不要绕过 `recordAttemptOnce` 直接 `setRetryAttempts`；新增失败路径必须接入单轮标志；`prepareJobRun` 必须在协程启动前调用。
+- **Source**：2026-12-06 审计 C-04 残余、`SyncRetry.recordAttemptOnce`、`SyncRetryJobService.onStopJob`、`SyncRetryTest.recordAttemptOnce_isIdempotentWithinTheSameRun`

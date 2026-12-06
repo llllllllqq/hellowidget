@@ -33,6 +33,31 @@ if ! "${BT}apksigner" verify "$APK" >/dev/null 2>&1; then
 fi
 echo "apksigner 校验通过（v1 已按 minSdk 24 关闭，v2/v3 签名块存在即可安装）"
 
+# 2026-12-06 审计：旧实现固定 sleep 6，慢 runner 上可能「进程刚起来、首帧/DataStore 还没落定」
+# 就误判；快 runner 上又白等。改成有上限地轮询进程与前台 Activity。
+wait_for_process() {
+  local deadline=$((SECONDS + 30))
+  while (( SECONDS < deadline )); do
+    if adb shell pidof moe.hellowidget >/dev/null 2>&1; then
+      return 0
+    fi
+    sleep 0.5
+  done
+  return 1
+}
+
+wait_for_resumed_activity() {
+  local deadline=$((SECONDS + 30))
+  while (( SECONDS < deadline )); do
+    if adb shell dumpsys activity activities 2>/dev/null |
+        grep -Eq "(mResumedActivity|topResumedActivity).*moe\.hellowidget"; then
+      return 0
+    fi
+    sleep 0.5
+  done
+  return 1
+}
+
 adb logcat -c >/dev/null 2>&1 || true
 if ! adb install -r "$APK" 2>&1 | tail -3; then
   echo "::error::release APK 安装失败"
@@ -44,16 +69,21 @@ if ! adb shell am start -W -n moe.hellowidget/.MainActivity 2>&1 | tail -5; then
   exit 1
 fi
 
-# 启动 + 首帧 + 一次自动保存（DataStore 初始化）都落定
-sleep 6
-
-PID="$(adb shell pidof moe.hellowidget 2>/dev/null | tr -d '\r')"
-if [ -z "$PID" ]; then
-  echo "::error::release 包启动后进程已消失（R8 可能删掉了必需的类或资源）"
+if ! wait_for_process; then
+  echo "::error::release 包启动后 30 秒内进程未出现（R8 可能删掉了必需的类或资源）"
   adb logcat -d -v brief 2>/dev/null | tail -200
   exit 1
 fi
+PID="$(adb shell pidof moe.hellowidget 2>/dev/null | tr -d '\r')"
 echo "release 包进程存活：pid=$PID"
+
+if wait_for_resumed_activity; then
+  echo "MainActivity 已进入前台"
+else
+  echo "::warning::30 秒内未在 dumpsys 中确认 MainActivity 前台，继续做崩溃检查"
+fi
+# 给首帧/DataStore 初始化留一个短缓冲；崩溃检查才是硬门禁，等待条件已不再依赖固定长睡眠。
+sleep 1
 
 echo "===== release 包崩溃检查 ====="
 # 只看 AndroidRuntime 里与我们包名相关或明确 FATAL 的行：

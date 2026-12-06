@@ -213,10 +213,14 @@ jobs:
   # 而 instrumented 测试跑的是 debug 包 —— 此前「release 包能不能起来」没有任何验证。
   # 复用 build job 的 apks 产物：只有签名包才装得上，fork PR 的未签名包会跳过而不是失败。
   release-smoke:
-    name: Release APK Smoke
+    name: Release APK Smoke (API ${{ matrix.api-level }})
     needs: [ build ]
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        api-level: [ 35, 36 ]
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -251,7 +255,7 @@ jobs:
       - name: Run release smoke on emulator
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
-          api-level: 35
+          api-level: ${{ matrix.api-level }}
           target: default
           arch: x86_64
           disable-animations: true
@@ -263,7 +267,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: release-smoke
+          name: release-smoke-api${{ matrix.api-level }}
           path: release-smoke/
           if-no-files-found: warn
 
@@ -382,6 +386,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          # 版本门禁要读取所有历史 tag 的 gradle.properties；默认 depth=1 拿不到 tag 历史。
+          fetch-depth: 0
 
       # tag / 标题全部从 gradle.properties 派生，不再手工维护
       # （旧实现把 v6.0.<run_number> 与中文标题硬编码在 workflow 里，每次发版手改）
@@ -396,6 +403,10 @@ jobs:
           echo "version=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
           echo "code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
 
+      # 2026-12-06 审计：versionCode 回退 / tag 重名以前只能人工发现。
+      - name: Check version monotonicity and tag conflict
+        run: python3 .github/scripts/check_release_version.py
+
       - name: Download APKs
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
@@ -403,6 +414,8 @@ jobs:
           path: dist
 
       - name: Verify release APK exists and is signed
+        env:
+          RELEASE_CERT_SHA256: ${{ vars.RELEASE_CERT_SHA256 }}
         run: |
           set -euo pipefail
           ls -la dist
@@ -415,8 +428,10 @@ jobs:
           BT="$(ls -d "$SDK"/build-tools/*/ 2>/dev/null | sort -V | tail -1)"
           "${BT}apksigner" verify --print-certs "$APK"
           # 2026-12-06 审计 CI-02：签名“有效”不等于“还是同一把钥匙”。
-          # 固定 release 证书的 SHA-256（公开信息，不是 secret）；密钥轮换时必须显式改这里。
-          EXPECTED_RELEASE_CERT_SHA256="792438297becb9b5bb99b06462490e9ebf3759f5bc1905a99e3a19de1063d9a0"
+          # 固定 release 证书的 SHA-256（公开信息，不是 secret）。优先读仓库变量
+          # `RELEASE_CERT_SHA256`，轮换密钥时改仓库变量即可，不必改 workflow；
+          # 变量未配置时回退到当前证书，保证门禁默认仍然生效。
+          EXPECTED_RELEASE_CERT_SHA256="${RELEASE_CERT_SHA256:-792438297becb9b5bb99b06462490e9ebf3759f5bc1905a99e3a19de1063d9a0}"
           ACTUAL_RELEASE_CERT_SHA256=$(
             "${BT}apksigner" verify --print-certs "$APK" |
               sed -n 's/.*certificate SHA-256 digest: //p' |

@@ -51,7 +51,7 @@ push `main` / `qa/**`、PR 或手动触发，触发以下 job（`quality`、`bui
 1. `quality`：Lint + JVM 单测（Robolectric）+ 结构/双语键/路径/提交自检
 2. `build`：debug/release APK + 关于页 assets / Manifest 门禁
 3. `instrumented`：API 35 / 36 模拟器（含 WebDAV 端到端）
-4. `release-smoke`：把 release 包装进模拟器启动一次
+4. `release-smoke`：把 release 包分别装进 API 35 / 36 模拟器启动一次
 5. `release`：仅 `main`，自动发 GitHub Release（tag = `v<versionName>`）
 
 `qa/**` 只验证不发版；PR 无 secrets 时产出未签名包但流程不失败。签名 secrets 与发版细节见 [`.agents/maps/build.md`](.agents/maps/build.md)。

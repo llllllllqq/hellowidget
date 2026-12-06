@@ -83,6 +83,7 @@ class SyncRetryTest {
             moe.hellowidget.sync.OkHttpWebDavClient(config, onUntrusted)
         }
         SyncRetry.cancel(context)
+        SyncRetry.prepareJobRun()
         SyncSettings.resetRuntimeState(context)
     }
 
@@ -182,6 +183,25 @@ class SyncRetryTest {
         assertEquals(1, scheduler.allPendingJobs.count { it.id == SyncRetry.JOB_ID })
     }
 
+    /**
+     * 2026-12-06 审计：个别系统上 `getPendingJob` 对刚排的任务返回 null。若此时重排，
+     * 旧实现会把截止时间重新推后 30 秒；现在按已落盘的 nextRetryAt 算剩余延迟。
+     */
+    @Test
+    fun schedule_whenThePendingJobCannotBeQueried_keepsTheOriginalDeadline() {
+        val deadline = System.currentTimeMillis() + 10_000
+        SyncSettings.setNextRetryAt(context, deadline)
+
+        assertTrue(SyncRetry.schedule(context))
+
+        val job = pendingRetryJob()
+        assertNotNull("必须重新排上任务", job)
+        assertTrue(
+            "重排必须沿用原截止时刻，不能把 30 秒重新加一遍（实际 ${job!!.minLatencyMillis}ms）",
+            job.minLatencyMillis in 1..10_000
+        )
+    }
+
     @Test
     fun schedule_isIgnoredWhenSyncIsNotConfigured() {
         SyncSettings.setEnabled(context, false)
@@ -224,6 +244,8 @@ class SyncRetryTest {
         job.cancel()
         job.join()
         assertFalse("收尾后必须回到非执行中状态", SyncRetry.running)
+        // 2026-12-06 审计 C-04 残余：执行中被取消也算一次尝试，且只记一次。
+        assertEquals("取消的一轮必须消耗 1 次预算", 1, SyncSettings.retryAttempts(context))
     }
 
     // ------------------------------------------------------------ 重试判定（纯函数）
@@ -418,6 +440,19 @@ class SyncRetryTest {
             )
         }
         assertEquals(SyncRetry.MAX_ATTEMPTS, SyncSettings.retryAttempts(context))
+    }
+
+    /**
+     * 2026-12-06 审计 C-04 残余：`onStopJob` 与 `runOnce` 共用同一个记账入口，
+     * 同一轮即使两边都调用，也只允许增加 1 次预算。
+     */
+    @Test
+    fun recordAttemptOnce_isIdempotentWithinTheSameRun() {
+        SyncSettings.setRetryAttempts(context, 0)
+
+        assertEquals(1, SyncRetry.recordAttemptOnce(context))
+        assertEquals("第二次调用不得再记一次", 1, SyncRetry.recordAttemptOnce(context))
+        assertEquals(1, SyncSettings.retryAttempts(context))
     }
 
     @Test

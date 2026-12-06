@@ -3,7 +3,7 @@
 > 静态现状快照，不是决策历史。决策见 `.agents/decisions/build.md`（测试策略与发布一同记录）。
 > Verified: 2026-12-05
 > Maintained: 2026-12-06（仅更新用例计数口径，未全量复核）
-> Maintained: 2026-12-06（仅更新自检条目，未全量复核）
+> Maintained: 2026-12-06（更新 release 冒烟 API 36 与新增回归用例，未全量复核）
 
 ## 职责
 
@@ -18,14 +18,14 @@
 |---|---|---|
 | `ContentStoreBehaviourTest` | `app/src/test/java/moe/hellowidget/` | 读失败与空便签区分、内容未变不写盘、并发保存按序号落盘、损坏提示只一次 |
 | `ContentSerializerTest` | 同上 | 文件格式 = 载荷 + 大端 CRC32；位翻转 / 截断 / 追加垃圾 / 顺序互换全部拒绝 |
-| `OkHttpWebDavClientTest` | 同上 | 真 Socket 断言原始请求：Basic 认证、**无条件 PUT**、不跟随 3xx、`MKCOL` 幂等、8 KiB 错误体上限、整体超时 |
+| `OkHttpWebDavClientTest` | 同上 | 真 Socket 断言原始请求：Basic 认证、**无条件 PUT**、空便签的 0 字节正文、不跟随 3xx、`MKCOL` 幂等、8 KiB 错误体上限、整体超时 |
 | `SyncManagerTest` | 同上 | 同步编排：单飞、只在内容变化时发请求、成功只 Toast / 失败 Toast+HIGH 通知 |
 | `SyncManagerUploadTest` | 同上 | 并发触发不并行 PUT、飞行中的保存由尾随一轮补上、手动触发不合并 |
-| `SyncRetryTest` | 同上 | 持久化 JobScheduler 任务：单实例、网络约束、指数退避、5 次预算、清单声明与权限 |
+| `SyncRetryTest` | 同上 | 持久化 JobScheduler 任务：单实例、网络约束、指数退避、5 次预算、`onStopJob`/`runOnce` 单轮只记一次、清单声明与权限 |
 | `SyncSettingsTest` / `SyncDebugCopyTest` / `SyncConfigTest` | 同上 | 哈希基线语义、URL 规范化、状态块长按复制 |
 | `TlsPinningTest` | 同上 | 真 TLS 握手 + 直接调用 `PinningTrustManager`：自签名拒绝并回报真实指纹、确认后放行、错指纹仍拒、系统信任锚免 pin |
 | `WidgetBehaviourTest` | 同上 | 点击挂在根容器、列表 `wrap_content`、长内容内滚、字号按应用 `displayMetrics` 算 px |
-| `MainActivityTopBarTest` / `MainActivitySaveGateTest` / `MainActivityUndo*Test` | 同上 | 56dp 顶栏抗高 inset、保存闸门（读盘未完成不得写空内容）、撤回无限深度与重建竞态 |
+| `MainActivityTopBarTest` / `MainActivitySaveGateTest` / `MainActivityUndo*Test` / `MainActivityWriteFailureTest` | 同上 | 56dp 顶栏抗高 inset、保存闸门（读盘未完成不得写空内容）、撤回无限深度与重建竞态、写盘失败不关窗且后台不补弹 Toast |
 | `sync/SyncWindowRetryTest` | `app/src/test/java/moe/hellowidget/sync/` | 前台窗口内快速重试的纯逻辑（不碰 Android、不碰网络） |
 | `StubHttpServer` | `app/src/test/java/moe/hellowidget/` | JVM 桩服务器：真 `ServerSocket`，传 `SSLContext` 即变 HTTPS；一个连接一个请求 |
 | `TlsFixtures` + `app/src/test/resources/tls/*.pem` | 同上 | 自签名测试证书（CN=hellowidget-test、SAN 含 `IP:127.0.0.1`、100 年），只服务 JVM 单测 |
@@ -87,5 +87,5 @@
 
 - **真机验收项**：桌面添加 / 缩放 / 拖拽小组件、文字下方空白真的能点开应用、`MY_PACKAGE_REPLACED` 后字号立即刷新、像素级配色与顶栏观感、通知栏失败通知的真实可见性、关于页 WebView 在真机上的排版与外链跳转。验法：安装 CI 产物 release APK，按 CHANGELOG 该版本的「边界」段落逐条走。
 - **真实 Android 的 TLS 栈**：CI 端到端走的是明文 `http`，`TlsPinningTest` 是 JVM 的 SunJSSE；真机 / 仪器化下自签名证书与指纹确认流程未被自动化覆盖。验法：真机连自建 NAS 的自签名 HTTPS 地址，走一遍「待确认→确认→再次上传」。
-- **API 36 的 release 包**：`release-smoke` 只跑 API 35，需真机（或给该 job 加 36 腿）确认 R8 收缩后的包在 Android 16 上不崩。
+- **API 36 的 release 包**：`release-smoke` 现在按矩阵跑 API 35 / 36；是否真的通过以该 job 日志与截图为准（本次改动前只跑 35）。
 - **截图的像素断言**：顶栏白字/图标的像素计数在容器里通过，但真实渲染图的观感仍需人眼复核归档产物。

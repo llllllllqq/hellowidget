@@ -1,7 +1,7 @@
 # build Decisions
 
 > 快照，真相源是 git 历史与 `CHANGELOG.md`。新决策追加，不改写历史。
-> Last distilled: 2026-12-05 (HEAD = fb91ff3)
+> Last distilled: 2026-12-06 (HEAD = 8f6f25a)
 
 ## 约束索引
 
@@ -15,6 +15,7 @@
 - **D8** — 文档与代码同版：CHANGELOG 必写起因/证据/边界；历史条目不改写（长期约定）
 - **D9** — README 只留用户入口 + 最近三版；AGENTS 只留硬规则，环境细节移 `docs/agent-environment.md`，模块细节留 maps（2026-12-05）
 - **D10** — 知识层/提交自检接进 CI：`check_knowledge.py` + `check_commits.py`；`.gitignore` 只锚定根构建目录（2026-12-05）
+- **D11** — 发布门禁补齐：API 36 release 冒烟、versionCode/tag 单调性、证书变量、aapt2 版本排序（2026-12-06）
 
 ## 详细
 
@@ -117,3 +118,14 @@
 - **Tradeoffs**：多两个 Python 文件与两步 CI；地图/决策写错会直接红；纯文档/`[trivial]`/≤5 行提交豁免，避免形式主义。
 - **Watch out**：`.gitignore` 绝不能写无锚点的 `build/`（会吞 `.agents/maps/build/`）；`check_commits.py` 只检查本次 `base..head`，不追溯旧历史；`__pycache__` 不要提交。
 - **Source**：2026-12-05 用户要求；hellorename `85e0f6e`（QA 自检）与 `e119796`（gitignore 教训）；本仓库 `quality` 接线
+
+
+### D11: 发布门禁补齐
+
+- **What**：`release-smoke` 改为 API 35/36 矩阵；release job 增加 `check_release_version.py`（versionCode 必须大于所有历史 `v*` tag，当前 tag 若已存在必须指向 HEAD）；证书 SHA-256 优先读 `vars.RELEASE_CERT_SHA256`，未配置回退当前证书；`check_about_assets.py` 按数字段排序 build-tools；`release_smoke.sh` 用进程/前台轮询替代固定 `sleep 6`；`GenerateAboutAssets` 允许 `PYTHON` 环境变量覆盖解释器。
+- **Why**：2026-12-06 已知问题清单中的发布门禁缺口：release 包没在 API 36 上冒烟、版本号回退/ tag 重名只能人工发现、密钥轮换必须改 workflow、aapt2 字符串排序可能选中旧版本、固定睡眠在慢 runner 上会误判。
+- **Alternatives**：只加 API 36 一条腿（漏 35 的边到边行为）；把版本检查写进 shell 内联（难单测/难复用）；把证书哈希继续硬编码（轮换要改代码）；按字符串排序 build-tools（9.x 会排在 36.x 后）。
+- **Chosen**：脚本化版本门禁 + 双 API 矩阵 + 变量回退；所有检查只读 git/本地文件，不新增 secrets。
+- **Tradeoffs**：CI 多一个 API 36 模拟器腿，时间与额度增加；版本门禁只在 main 的 release job 跑，qa 分支无法端到端证明；证书变量未设置时仍回退硬编码值。
+- **Watch out**：`check_release_version.py` 需要 `fetch-depth: 0`；不要删 36 腿；证书变量名是 `RELEASE_CERT_SHA256`；aapt2 排序必须按数字段，不能按字符串。
+- **Source**：2026-12-06 已知问题清单、`.github/workflows/build.yml`、`.github/scripts/check_release_version.py`、`.github/scripts/check_about_assets.py`

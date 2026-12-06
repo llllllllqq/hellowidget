@@ -158,7 +158,12 @@ object SyncSettings {
 
     fun lastSuccessAt(context: Context): Long = context.prefs.getLong(KEY_LAST_SUCCESS_AT, 0L)
 
-    /** 上次成功上传所用的 unix 秒时间戳（0 = 从未上传过）—— 用于保证文件名单调递增 */
+    /**
+     * 上次成功上传所用的 **unix 毫秒**时间戳（0 = 从未上传过）。
+     *
+     * v8.4.0 起文件名由这个毫秒值格式化为 `yyyyMMdd_HHmmss_SSS`；不要再按「秒」解释
+     * （旧版本曾用秒，升级时没有迁移该字段，但生产代码只把新写入的值当毫秒用）。
+     */
     fun lastUploadedTs(context: Context): Long = context.prefs.getLong(KEY_LAST_UPLOADED_TS, 0L)
 
     /** 上次**成功上传**的内容哈希；null = 本机从未上传过 */
@@ -226,7 +231,7 @@ object SyncSettings {
     /**
      * 记录一次成功。`uploadedHash` 是本次同步结束时本地内容的哈希 ——
      * 它既是下一次「本地有没有变」的基准，也是「确认无需上传」时的基准；
-     * `uploadedTs` 是这次实际上传用的 unix 秒时间戳（没有上传时传上一次的值）。
+     * `uploadedTs` 是这次实际上传用的 unix 毫秒时间戳（没有上传时传上一次的值）。
      *
      * @param uploaded 这一次是否**真的**发生了上传。`false` = 本地自上次成功后没改动、
      *   一个请求都没发（见 [KEY_LAST_SUCCESS_UPLOADED] 的说明）。

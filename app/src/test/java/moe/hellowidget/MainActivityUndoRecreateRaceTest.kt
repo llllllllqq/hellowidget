@@ -24,7 +24,8 @@ import org.robolectric.annotation.LooperMode
  * `expected:<1> but was:<2>`。
  *
  * 修复：只有 `onPostCreate`（在 `restoreInstanceState` 之后）与「磁盘内容已就位」两个条件
- * 都满足时，才挂监听器、解禁编辑（见 MainActivity.finishContentLoadIfPossible）。
+ * 都满足时，才挂监听器（见 MainActivity.attachUndoListenerIfReady；`onPostCreate` 置
+ * `postCreateDone`，读盘收尾置 `contentLoaded`）。
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])

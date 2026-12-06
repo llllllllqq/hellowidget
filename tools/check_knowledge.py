@@ -171,10 +171,16 @@ def check_decision(module_id: str, report: Report) -> None:
         report.error(f"{rel} 含行号引用（会漂移）: {hit.group(0)}")
 
 
-def module_path_globs() -> dict[str, list[str]]:
-    """从 MODULES.md 的「路径」行解析出可展开的 glob。"""
+def module_path_globs() -> tuple[dict[str, list[str]], list[str]]:
+    """从 MODULES.md 的「路径」行解析出可展开的 glob。
+
+    裸 `.kt` 会按主源码包名补全（历史格式），但只允许补全到**真实存在的文件**；
+    否则一个拼错、或指向非常规目录的裸文件名会静默生成错误的 glob，让路径覆盖看起来
+    通过、实际没覆盖。这里把解析失败显式报出来（2026-12-06 审计 A-02 残余）。
+    """
     text = read(MODULES_FILE)
     modules: dict[str, list[str]] = {}
+    unresolved: list[str] = []
     for block in MODULE_BLOCK_RE.finditer(text):
         module_id, body = block.group(1), block.group(2)
         line = PATH_LINE_RE.search(body)
@@ -189,6 +195,11 @@ def module_path_globs() -> dict[str, list[str]]:
                 pattern = value
             elif value.endswith(".kt"):
                 pattern = "app/src/main/java/moe/hellowidget/" + value
+                if not (ROOT / pattern).is_file():
+                    unresolved.append(
+                        f"模块 {module_id} 的裸 `.kt` 路径 `{value}` 不存在；"
+                        f"请写完整仓库相对路径，或确认文件名"
+                    )
             elif value.endswith(".py"):
                 pattern = "tools/" + value
             else:
@@ -197,12 +208,14 @@ def module_path_globs() -> dict[str, list[str]]:
                 pattern += "**"
             patterns.append(pattern)
         modules[module_id] = patterns
-    return modules
+    return modules, unresolved
 
 
 def check_paths(report: Report) -> None:
     """源码文件必须至少落在一个模块的路径里；防止新文件静默游离在地图之外。"""
-    modules = module_path_globs()
+    modules, unresolved = module_path_globs()
+    for message in unresolved:
+        report.error(message)
     covered: set[Path] = set()
     for patterns in modules.values():
         for pattern in patterns:

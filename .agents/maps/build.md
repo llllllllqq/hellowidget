@@ -2,7 +2,7 @@
 
 > 静态现状快照，不是决策历史。决策见 `.agents/decisions/build.md`。
 > Verified: 2026-12-05
-> Maintained: 2026-12-06（仅更新自检/发布/关于页/签名门禁说明，未全量复核）
+> Maintained: 2026-12-06（更新 API 36 冒烟、版本门禁与工具链修复，未全量复核）
 
 ## 职责
 
@@ -20,13 +20,14 @@
 | `com.android.application` 9.4.1 | `build.gradle.kts`（根） | 唯一插件，`apply false`；AGP 9 内置 Kotlin（KGP 2.2.10），**不声明** `org.jetbrains.kotlin.android` |
 | Gradle wrapper 固定 9.6.0 | `gradle/wrapper/gradle-wrapper.properties` | CI 只从 committed wrapper 取 Gradle（`gradle/actions/setup-gradle`） |
 | `android {}` | `app/build.gradle.kts` | namespace `moe.hellowidget`、SDK 版本、版本号读取、viewBinding、签名、R8、compileOptions、testOptions |
-| `GenerateAboutAssets`（`DefaultTask`） | `app/build.gradle.kts` | 以 `ProcessBuilder` 调 `python3 tools/md2html.py`，产出 `build/generated/aboutAssets/<variant>/readme.html` 与 `readme.md` |
+| `GenerateAboutAssets`（`DefaultTask`） | `app/build.gradle.kts` | 以 `ProcessBuilder` 调 `python3 tools/md2html.py`（可用 `PYTHON` 环境变量覆盖解释器），产出 `build/generated/aboutAssets/<variant>/readme.html` 与 `readme.md` |
 | `androidComponents.onVariants` | `app/build.gradle.kts` | 逐变体注册 `generate<Variant>AboutAssets`，用 `variant.sources.assets?.addGeneratedSourceDirectory(...)` 挂接 |
 | `tools/md2html.py` | 仓库根 `tools/` | 纯标准库 Markdown→自包含 HTML 转换器，带自检（h2/代码块/表格行数、禁 `<img>/<script>`） |
 | `check_about_assets.py` | `.github/scripts/` | 直接检查**release APK**：`AboutActivity` 必须 `exported=false` 且无 intent-filter；assets 完整性 |
 | `check_knowledge.py` | `tools/` | 结构自检：模块注册/地图/决策/技能/相对链接/地图预算/双语键集合/源码路径覆盖；有 error 退出 1 |
 | `check_commits.py` | `tools/` | 新提交自检：非 merge/非纯文档/净变更 >5 行必须有 `MODULE:` 与五段决策字段 |
-| `release_smoke.sh` | `.github/scripts/` | 把要发布的 release APK 装进模拟器：安装→启动→进程存活→无 FATAL→截图 |
+| `release_smoke.sh` | `.github/scripts/` | 把要发布的 release APK 装进模拟器（API 35/36 各一次）：安装→启动→轮询进程/前台→无 FATAL→截图 |
+| `check_release_version.py` | `.github/scripts/` | release job 前置门禁：`versionCode` 必须大于所有历史 `v*` tag；当前 tag 已存在时必须指向 HEAD |
 | `run_webdav_e2e.sh` | `.github/scripts/` | 编排两台 Python WebDAV 桩服务器 + `connectedDebugAndroidTest` + IME 开关 + 截图 |
 | `webdav_stub_server.py` | `.github/scripts/` | 零第三方依赖的 WebDAV 替身，`--nutstore` 模拟坚果云非标准 409 |
 | `libs.versions.toml` | 不存在 | 无版本目录，依赖版本全部内联在 `app/build.gradle.kts` 并附选型注释 |
@@ -36,7 +37,7 @@
 - `push` 到 `main`、`push` 到 `qa/**`、`pull_request` → `main`、`workflow_dispatch`。
 - 并发控制：`concurrency.group = build-<workflow>-<ref>`，`cancel-in-progress: true`。
 - 权限：全局 `contents: read`；仅 `release` job 单独申请 `contents: write`。
-- Job 组成：`quality`、`build`、`instrumented`（矩阵 `[35, 36]`）、`release-smoke`、`release`。
+- Job 组成：`quality`、`build`、`instrumented`（矩阵 `[35, 36]`）、`release-smoke`（矩阵 `[35, 36]`）、`release`。
 - 触发差异：`qa/**` 跑前四个 job 但**不发版**；`main` push 才额外跑 `release`；PR 因无 secrets 产出未签名 release 包，流程不失败。
 
 ## 数据流 / 生命周期（CI 流水线）
@@ -49,9 +50,9 @@ instrumented(35,36) ────────────────────
 
 - `quality`：解析 runner 自带 SDK（写 `local.properties` 的 `sdk.dir`）→ `./gradlew --version` → `python3 tools/check_knowledge.py` → `python3 tools/check_commits.py <base> HEAD` → `:app:lintDebug` → `:app:testDebugUnitTest` → 打印 Lint 严重度/规则统计与 `tests=/skipped=/failures=/errors=` → 上传 `quality-reports`。
 - `build`：`secrets.KEYSTORE_BASE64` 解到 `$RUNNER_TEMP/hello-release.keystore`（不进工作区）→ `assembleDebug` → `assembleRelease` → `python3 .github/scripts/check_about_assets.py <release apk>` → 清理 keystore → `aapt2 dump badging` 留证 → 上传 `apks`。
-- `release-smoke`：`needs: [build]` → 下载 `apks` → 放开 `/dev/kvm` → 模拟器 **API 35** 执行 `release_smoke.sh` → 上传 `release-smoke/` 截图。
+- `release-smoke`：`needs: [build]` → 下载 `apks` → 放开 `/dev/kvm` → 模拟器 **API 35 / 36** 各执行一次 `release_smoke.sh` → 上传 `release-smoke-api<API>/` 截图。
 - `instrumented`：矩阵 **API 35 / 36**，`fail-fast: false`；放开 KVM → 模拟器执行 `run_webdav_e2e.sh`；脚本内先起 8080（标准 WebDAV）与 8081（`--nutstore`）两台桩服务器，再 `settings put secure show_ime_with_hard_keyboard 1`，然后 `./gradlew :app:connectedDebugAndroidTest` 并传四个 instrumentation 参数（`webdavUrl` / `webdavControlUrl` / `webdavNutstoreUrl` / `webdavNutstoreControlUrl`，模拟器侧均为 `10.0.2.2`）；随后打印两台桩的请求日志、`adb pull` 测试自拍截图、补拍顶栏与「高刘海」截图、`uiautomator` 走查关于页截图、导出同步相关 logcat。
-- `release`：`if: github.event_name == 'push' && github.ref == 'refs/heads/main'`，`needs: [quality, build, instrumented, release-smoke]`；用 `sed` 从 `gradle.properties` 读出 `versionName`/`versionCode`，tag=`v<versionName>`，标题 `HelloWidget v<versionName>`；先 `apksigner verify --print-certs` 确认签名（**不看** `META-INF/CERT*`），先 `apksigner verify --print-certs` 并把证书 SHA-256 与固定值比对（不一致直接失败），再 `softprops/action-gh-release` **只上传 `dist/**/app-release.apk`**（debug 包只留在 workflow artifact `apks`，不作为发行物），`generate_release_notes` 与 `make_latest` 均开启。
+- `release`：`if: github.event_name == 'push' && github.ref == 'refs/heads/main'`，`needs: [quality, build, instrumented, release-smoke]`（`fetch-depth: 0` 以读取历史 tag）；用 `sed` 从 `gradle.properties` 读出 `versionName`/`versionCode`，tag=`v<versionName>`，标题 `HelloWidget v<versionName>`；先跑 `python3 .github/scripts/check_release_version.py`（versionCode 递增 + tag 不被旧提交占用），再 `apksigner verify --print-certs` 校验签名并把证书 SHA-256 与 `vars.RELEASE_CERT_SHA256`（未配置时回退当前证书）比对，最后 `softprops/action-gh-release` **只上传 `dist/**/app-release.apk`**（debug 包只留在 workflow artifact `apks`，不作为发行物），`generate_release_notes` 与 `make_latest` 均开启。
 - 关于页生成链：`README.md` + `LICENSE` + `THIRD_PARTY_NOTICES.md` + `PRIVACY.md` → `GenerateAboutAssets` → `tools/md2html.py` → `build/generated/aboutAssets/<variant>/` → `mergeAssets` → APK 内 `assets/readme.html`、`assets/readme.md`。
 
 ## 依赖
@@ -59,7 +60,7 @@ instrumented(35,36) ────────────────────
 - 仓库源：`settings.gradle.kts` 用 `RepositoriesMode.FAIL_ON_PROJECT_REPOS`，仅 `google()` + `mavenCentral()`（插件仓库另加 `gradlePluginPortal()`）。
 - 运行时依赖（全部内联版本）：`appcompat 1.8.0`、`datastore-core 1.2.1`、`lifecycle-runtime-ktx 2.11.0`、`activity-ktx 1.13.0`、`core-ktx 1.18.0`、`okhttp 5.4.0`。
 - 测试依赖：`junit 4.13.2`、`robolectric 4.17`、`androidx.test.ext:junit 1.3.0`、`androidx.test:runner 1.7.0`。
-- 构建机外部依赖：`python3`（生成关于页；`GenerateAboutAssets` 的 `ProcessBuilder` 硬编码 `python3`）、`aapt2`（门禁脚本从 `ANDROID_HOME` 的 build-tools 里找）。
+- 构建机外部依赖：`python3`（生成关于页；`GenerateAboutAssets` 默认 `python3`，可用 `PYTHON` 覆盖）、`aapt2`（门禁脚本从 `ANDROID_HOME` 的 build-tools 里找，按数字版本排序）。
 - 版本上限硬约束：`core-ktx 1.19.x` 与 `okhttp-android 5.5.x` 的 AAR 元数据要求 `minCompileSdk=37`，本项目卡在 36。
 
 ## 不变量与坑
@@ -72,6 +73,7 @@ instrumented(35,36) ────────────────────
 - 签名是**条件启用**：`HELLOWIDGET_KEYSTORE`（或根目录 `hello-release.keystore`）+ `KEYSTORE_PASSWORD` + `KEY_ALIAS` + `KEY_PASSWORD` 四者齐备才设 `signingConfig`，否则产出未签名包。
 - fork PR 的未签名包：`release_smoke.sh` 用 `apksigner verify` 判定后跳过（exit 0），`release` job 不在 PR 上运行，所以不会因此变红。
 - `release_smoke.sh` 的「跳过」判据与 `release` job 的「必须有签名包」判据必须一致，都基于 `apksigner`，不能看 `META-INF/CERT*`（minSdk 24 起 AGP 关闭 v1 签名）。
+- `release` job 的版本门禁必须在发版前跑；它只读 git tag 与 `gradle.properties`，不联网。`check_about_assets.py` 的 aapt2 必须按版本号排序（`9.x` 不能排在 `36.x` 后面）。
 - `android-emulator-runner` 的 `enable-hw-keyboard: false` 是空操作；软键盘真正靠脚本里的 `show_ime_with_hard_keyboard 1`。
 - 仪器化跑的是 **debug** 包，发布的是 **release** 包（R8 + 资源收缩）；`release-smoke` 因此不可省略。
 - `check_about_assets.py` 的阈值与 `AboutInstrumentedTest` 的断言是两套独立检查（APK 层 + 设备层），改一处要同步另一处。
@@ -91,8 +93,7 @@ instrumented(35,36) ────────────────────
 
 待验证（写清验什么、怎么验）：
 
-- **release 包在 API 36 的表现**：`release-smoke` 的 `api-level` 固定为 35。验法：给该 job 加 36 腿并跑一次 `main` push，看 `release_smoke.sh` 的进程存活与崩溃检查是否同样通过。
-- **`check_about_assets.py` 选中的 aapt2 版本**：`find_aapt2()` 取 `sorted(glob("build-tools/*/aapt2"))[-1]`，是字符串排序而非版本排序。验法：在同时装有 9.x 与 36.x build-tools 的 runner 上打印选中的路径，确认不是旧版本。
-- **`versionCode` 单调性 / tag 冲突**：`release` job 直接从 `gradle.properties` 派生 tag，不比对上一版 Release。验法：对比相邻两次 Release 的 `versionCode` 与 tag 列表，确认没有回退或重名。
-- **`release_smoke.sh` 的固定 `sleep 6`**：验法：在慢 runner 上观察是否出现「进程存活但首帧未完成」的误判，以及 DataStore 初始化是否已经落定。
-- **`GenerateAboutAssets` 的 `python3` 依赖**：验法：看 CI 日志里 `md2html.py` 输出的 `h2/code/table_rows` 计数是否与上一版一致；本机不允许构建，只能由 CI 提供证据。
+- **`check_release_version.py` 只在 main 的 release job 运行**：qa 分支可以跑本地脚本，但端到端「tag 冲突 / versionCode 回退会红」必须等一次 main 发布才能证明。
+- **`release_smoke.sh` 的进程/前台轮询**：已把固定 `sleep 6` 换成 30 秒上限轮询；慢 runner 上是否仍会「进程存活但首帧未完成」需下一次 CI 观察。
+- **API 36 release 包**：`release-smoke` 已加 36 腿；以该 job 的 `release_smoke` 日志与截图为准。
+- **`GenerateAboutAssets` 的 `PYTHON` 覆盖**：默认仍要求 `python3`；只有 CI 日志里 `md2html.py` 的 h2/代码块/表格计数一致才算真验过。

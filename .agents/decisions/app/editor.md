@@ -116,3 +116,14 @@
 - **Tradeoffs**：打开设置页会多等一次原子写盘（通常几十毫秒）；保存期间用户按 Home 时失败 Toast 可能在后台出现，但内容仍在编辑器里。
 - **Watch out**：不要在保存回调前 `startActivity()`；失败必须复位 `openingSettings`/`savedOnLeave`，否则后续保存入口会被抑制；`SaveReason.SETTINGS` 只用于日志。
 - **Source**：2026-12-06 审计 C-02、`MainActivity.openSettingsAfterSaving`、`MainActivityWriteFailureTest.settingsEntryWriteFailure_staysOnTheEditorAndShowsTheFailure`
+
+
+### D11: 写盘失败提示只在页面仍 STARTED 时弹
+
+- **What**：`MainActivity.saveContent` 的失败 Toast 增加 `lifecycle.currentState.isAtLeast(STARTED)` 判断；保存期间用户按 Home（Activity STOPPED）时不再往后台补弹，内容仍留在编辑器里。
+- **Why**：2026-12-06 审计 C-02 残余：打开设置页前先保存的流程修好后，保存仍是异步的；用户可能在写盘完成前按 Home，旧实现会在后台弹一条「保存失败」，用户看不到上下文。
+- **Alternatives**：完全取消失败 Toast（前台失败也失去提示）；保存前阻塞 UI（不可接受）；后台失败改发通知（超出当前范围，且通知权限可能被拒）。
+- **Chosen**：仅前台弹 Toast；后台失败不额外提示，下一次前台保存会重试。
+- **Tradeoffs**：用户按 Home 后不会立即知道这次写盘失败；内容仍在内存/编辑器中，回到应用后可再次保存。
+- **Watch out**：不要改成 `isFinishing` 判断（STOPPED 但未 finishing 仍会弹）；不要删掉前台失败提示。
+- **Source**：2026-12-06 审计 C-02 残余、`MainActivity.saveContent`、`MainActivityWriteFailureTest.writeFailure_afterTheAppGoesToBackground_doesNotShowABackgroundToast`

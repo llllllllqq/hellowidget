@@ -29,6 +29,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.updatePadding
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import moe.hellowidget.databinding.ActivityMainBinding
 import moe.hellowidget.sync.SyncDiagnostics
@@ -125,7 +126,14 @@ class MainActivity : AppCompatActivity() {
     internal var imeRequestCount = 0
         private set
 
-    /** 用户是否已手动输入过（含系统恢复实例状态时触发的文本变化） */
+    /**
+     * 编辑器文本是否发生过变更。
+     *
+     * 名字沿用历史叫法，但**不要**把它理解成「用户亲手敲过字」：注册在编辑器上的
+     * TextWatcher 对程序化 `setText` 同样会触发（例如系统恢复实例状态、测试里注入内容）。
+     * 当前用途只有「内容是否已经就绪、可以安全写盘」这一判断（见 [shouldPersist]）——
+     * 读盘完成前，只要文本被任何来源改过，就不能拿空编辑器覆盖磁盘。
+     */
     private var editorTouched = false
 
     /** 返回键退出流程是否已开始（防重入；也用于区分 onStop 的来源） */
@@ -523,7 +531,8 @@ class MainActivity : AppCompatActivity() {
      *
      * 关键时序：
      *  - 先置 `openingSettings`、`savedOnLeave`，避免保存期间 `onStop()` 再触发一次；
-     *  - 保存成功后才 `startActivity()`；失败则清回标志、留在编辑页（Toast 已由 saveContent 弹出）；
+     *  - 保存成功后才 `startActivity()`；失败则清回标志、留在编辑页（仍在前台时由
+     *    [saveContent] 弹 Toast；若保存期间用户已按 Home，则不再往后台补弹）；
      *  - 保存与同步启动仍在 Activity 可见时完成，不依赖 `onStop()` 的 FGS 豁免窗口。
      */
     private fun openSettingsAfterSaving(intent: Intent) {
@@ -924,6 +933,7 @@ class MainActivity : AppCompatActivity() {
      *
      * @param notifyFailure 写盘**失败**时是否提示。v7.7 起保存成功不再弹「已保存」toast
      *   （用户要求删除全部保存成功提示），失败仍然提示 —— 那是可能丢内容的信号。
+     *   提示只在 Activity 仍处于 STARTED 时弹；保存期间按 Home 后不往后台补弹。
      *   v8.5.3 起「内容还在加载」的拒绝也走这个开关（顶部「立即上传」会看到提示；
      *   返回键 / 失焦 / onStop 等入口本来就过 [shouldPersist]，不会走到这里）。
      * @param syncTrigger 写盘成功后要触发的一次 WebDAV 同步，null = 不触发。
@@ -1001,7 +1011,11 @@ class MainActivity : AppCompatActivity() {
                 // 无论成功与否都刷新小组件（失败时小组件继续显示磁盘上的旧内容，保持一致）
                 TextWidgetProvider.updateWidgets(appContext)
 
-                if (notifyFailure && !ok) {
+                // 2026-12-06 审计 C-02 残余：写盘失败提示只给**仍在前台**的页面看。
+                // 保存是异步的，期间用户可能已按 Home；此时 Activity 已 STOPPED，再把
+                // 一条「保存失败」Toast 塞到后台，用户看不到上下文，失败本身也没有被解决。
+                // 内容仍在编辑器里，下次回到前台会随下一次保存重试。
+                if (notifyFailure && !ok && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
                     Toast.makeText(appContext, R.string.save_failed, Toast.LENGTH_SHORT).show()
                 }
                 onDone(ok)

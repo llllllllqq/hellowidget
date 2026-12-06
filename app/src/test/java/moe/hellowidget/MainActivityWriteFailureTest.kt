@@ -1,6 +1,8 @@
 package moe.hellowidget
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -93,6 +95,62 @@ class MainActivityWriteFailureTest {
         )
         assertEquals("磁盘上的旧内容不能被破坏", "旧内容", runBlocking { ContentStore.read() })
     }
+
+    /**
+     * 2026-12-06 审计 C-02 的残余：保存是异步的，期间用户按 Home 后，失败 Toast
+     * 不能在后台补弹。内容仍在编辑器里；下次回到前台再保存会重试。
+     */
+    @Test
+    fun writeFailure_afterTheAppGoesToBackground_doesNotShowABackgroundToast() {
+        assertTrue("前置条件：磁盘可写", runBlocking { ContentStore.write("旧内容") })
+
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        awaitEditorEnabled(activity)
+        editorOf(activity).setText("保存期间按 Home")
+
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        ContentStore.writeOverride = {
+            started.complete(Unit)
+            release.await()
+            false
+        }
+
+        assertTrue(
+            "菜单事件必须被消费",
+            activity.onOptionsItemSelected(RoboMenuItem(R.id.action_appearance))
+        )
+        runBlocking { withTimeout(5_000) { started.await() } }
+
+        // 写盘还没回来，用户先按了 Home：Activity 进入 STOPPED，Lifecycle 不再是 STARTED
+        controller.pause().stop()
+        release.complete(Unit)
+
+        awaitMainIdle {
+            // 失败回调把 openingSettings 放回 false；它发生在 Toast 判定之后
+            !openingSettings(activity)
+        }
+
+        assertNull(
+            "页面已经不在前台，不能再弹「保存失败」Toast",
+            ShadowToast.getTextOfLatestToast()
+        )
+        assertFalse("写盘失败不得销毁编辑页", activity.isFinishing)
+        assertNull("写盘失败时不得打开设置页", shadowOf(activity).nextStartedActivity)
+        assertEquals(
+            "未保存的内容必须还在编辑器里",
+            "保存期间按 Home",
+            editorOf(activity).text.toString()
+        )
+        assertEquals("磁盘上的旧内容不能被破坏", "旧内容", runBlocking { ContentStore.read() })
+    }
+
+    /** 读私有的「正在打开设置页」标志：只用于确认失败回调已经收尾，避免负向断言假通过。 */
+    private fun openingSettings(activity: MainActivity): Boolean =
+        MainActivity::class.java.getDeclaredField("openingSettings")
+            .apply { isAccessible = true }
+            .getBoolean(activity)
 
     @Test
     fun backPressAfterARecoveredWrite_finishesNormally() {
