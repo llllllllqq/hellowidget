@@ -37,6 +37,7 @@ object SyncSettings {
     const val KEY_LAST_SUCCESS_AT = "sync_last_success_at"
     const val KEY_LAST_UPLOADED_HASH = "sync_last_uploaded_hash"
     const val KEY_LAST_UPLOADED_TS = "sync_last_uploaded_ts"
+    const val KEY_LAST_UPLOADED_DESTINATION = "sync_last_uploaded_destination"
     const val KEY_RETRY_ATTEMPTS = "sync_retry_attempts"
     const val KEY_NEXT_RETRY_AT = "sync_next_retry_at"
 
@@ -79,6 +80,12 @@ object SyncSettings {
     fun password(context: Context): String = context.prefs.getString(KEY_PASSWORD, "") ?: ""
 
     fun saveConfig(context: Context, config: SyncConfig) {
+        // 2026-12-06 审计 C-01：上传基线属于「目标」，不只属于内容。
+        // 旧实现只比内容哈希，换目录/文件名后仍会判定“本地无改动”，新目标静默收到零请求。
+        // 目标一变就把运行时状态（上次成功哈希/时间、结果、重试预算）清空；同一目标下不变。
+        val destinationChanged =
+            baseUrl(context) != config.baseUrl || fileName(context) != config.fileName
+        if (destinationChanged) resetRuntimeState(context)
         context.prefs.edit()
             .putString(KEY_BASE_URL, config.baseUrl)
             .putString(KEY_FILE_NAME, config.fileName)
@@ -150,6 +157,19 @@ object SyncSettings {
     fun lastUploadedHash(context: Context): String? =
         context.prefs.getString(KEY_LAST_UPLOADED_HASH, null)?.takeIf { it.isNotBlank() }
 
+    /**
+     * 上一次成功上传所对应的**目标身份**（`baseUrl + fileName`）。
+     *
+     * 只存内容哈希不够：用户把目标从 A 换成 B 后，同一份内容仍会被判定“没改动”，
+     * B 静默收到零请求（2026-12-06 审计 C-01）。升级前的老数据没有这个键，
+     * 因此会被当作“目标未知”，下一次同步保守地重传一次。
+     */
+    fun lastUploadedDestination(context: Context): String? =
+        context.prefs.getString(KEY_LAST_UPLOADED_DESTINATION, null)?.takeIf { it.isNotBlank() }
+
+    /** 目标身份：地址 + 文件名；不含用户名/口令，改凭据不应触发重传。 */
+    fun destinationKey(config: SyncConfig): String = config.baseUrl + "\n" + config.fileName
+
     fun setLastServerContactAt(context: Context, at: Long) {
         context.prefs.edit().putLong(KEY_LAST_SERVER_CONTACT_AT, at).apply()
     }
@@ -208,16 +228,20 @@ object SyncSettings {
         context: Context,
         uploadedHash: String,
         uploadedTs: Long,
-        uploaded: Boolean = true
+        uploaded: Boolean = true,
+        destination: String? = null
     ) {
-        context.prefs.edit()
+        val editor = context.prefs.edit()
             .putString(KEY_LAST_RESULT, SyncEngine.RESULT_SUCCESS)
             .putString(KEY_LAST_ERROR, "")
             .putLong(KEY_LAST_SUCCESS_AT, System.currentTimeMillis())
             .putString(KEY_LAST_UPLOADED_HASH, uploadedHash)
             .putLong(KEY_LAST_UPLOADED_TS, uploadedTs)
             .putBoolean(KEY_LAST_SUCCESS_UPLOADED, uploaded)
-            .apply()
+        if (destination != null) {
+            editor.putString(KEY_LAST_UPLOADED_DESTINATION, destination)
+        }
+        editor.apply()
     }
 
     /** 上一次成功是否真的上传了；`null` = 从未成功过（或升级前的老数据） */
@@ -235,7 +259,7 @@ object SyncSettings {
             .apply()
     }
 
-    /** 仅用于单测/调试：清空全部同步状态（不动用户填的地址与口令） */
+    /** 清空全部云端运行时状态（不动用户填的地址、口令与证书 pin）；目标变化时也走这里。 */
     fun resetRuntimeState(context: Context) {
         context.prefs.edit()
             .remove(KEY_LAST_RESULT)
@@ -244,6 +268,7 @@ object SyncSettings {
             .remove(KEY_LAST_SUCCESS_AT)
             .remove(KEY_LAST_UPLOADED_HASH)
             .remove(KEY_LAST_UPLOADED_TS)
+            .remove(KEY_LAST_UPLOADED_DESTINATION)
             .remove(KEY_RETRY_ATTEMPTS)
             .remove(KEY_NEXT_RETRY_AT)
             .remove(KEY_LAST_SUCCESS_UPLOADED)

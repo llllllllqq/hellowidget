@@ -299,10 +299,12 @@ class SyncRetryTest {
 
     @Test
     fun runOnce_whenNothingChanged_isAlsoFinished() = runBlocking {
+        val config = requireNotNull(SyncSettings.config(context))
         SyncSettings.recordSuccess(
             context,
             moe.hellowidget.sync.SyncEngine.sha256Hex(content.toByteArray()),
-            1_735_689_600L
+            1_735_689_600L,
+            destination = SyncSettings.destinationKey(config)
         )
 
         val again = SyncRetry.runOnce(context)

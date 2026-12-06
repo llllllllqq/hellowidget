@@ -131,6 +131,39 @@ class SyncSettingsTest {
     }
 
     @Test
+    fun saveConfig_destinationChange_clearsUploadBaselineButSameDestinationKeepsIt() {
+        configure(enabled = true)
+        val oldDestination = SyncSettings.destinationKey(
+            requireNotNull(SyncSettings.config(context))
+        )
+        SyncSettings.recordSuccess(
+            context,
+            "hash-1",
+            1_735_689_600L,
+            destination = oldDestination
+        )
+
+        SyncSettings.saveConfig(
+            context,
+            SyncConfig("http://127.0.0.1:1/dav/", "note.txt", "u", "p")
+        )
+        assertEquals("同一目标不得清上传基线", "hash-1", SyncSettings.lastUploadedHash(context))
+        assertEquals(oldDestination, SyncSettings.lastUploadedDestination(context))
+
+        SyncSettings.saveConfig(
+            context,
+            SyncConfig("http://127.0.0.1:2/dav/", "note.txt", "u", "p")
+        )
+        assertNull("目标变了必须清掉旧目标的上传哈希", SyncSettings.lastUploadedHash(context))
+        assertNull("目标变了必须清掉旧目标的身份", SyncSettings.lastUploadedDestination(context))
+        assertEquals(
+            "旧目标的上次结果不能继续显示",
+            SyncEngine.RESULT_NEVER,
+            SyncSettings.lastResult(context)
+        )
+    }
+
+    @Test
     fun config_isNullWhenNotFilledIn() {
         SyncSettings.setEnabled(context, true)
         assertNull("地址为空时不应拿到配置", SyncSettings.config(context))

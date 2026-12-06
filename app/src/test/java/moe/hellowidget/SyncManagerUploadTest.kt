@@ -11,6 +11,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
 import moe.hellowidget.sync.OkHttpWebDavClient
 import moe.hellowidget.sync.SyncConfig
+import moe.hellowidget.sync.SyncEngine
 import moe.hellowidget.sync.SyncManager
 import moe.hellowidget.sync.SyncSettings
 import moe.hellowidget.sync.SyncStatus
@@ -20,6 +21,7 @@ import moe.hellowidget.sync.WebDavError
 import moe.hellowidget.sync.WebDavException
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -215,6 +217,49 @@ class SyncManagerUploadTest {
         )
         assertEquals("内容已被上一趟传上去，手动这趟零请求", 1, client.putAttempts)
         assertEquals(1, client.maxInFlight)
+    }
+
+    // ------------------------------------------------------------ 目标切换
+
+    @Test
+    fun destinationChange_withUnchangedContent_uploadsToTheNewTarget() {
+        content = "同一份内容"
+        assertTrue(request() is SyncStatus.Success)
+        assertEquals(1, client.putAttempts)
+
+        SyncSettings.saveConfig(
+            context,
+            SyncConfig("http://127.0.0.1:2/dav/", "note.txt", "u", "p")
+        )
+        assertNull("目标变了必须清掉旧上传基线", SyncSettings.lastUploadedHash(context))
+
+        val status = request()
+        assertTrue("切换目标后这次必须成功：$status", status is SyncStatus.Success)
+        assertEquals("新目标必须收到一次 PUT，不能被旧内容哈希短路", 2, client.putAttempts)
+        assertEquals(listOf("同一份内容", "同一份内容"), client.puts)
+    }
+
+    @Test
+    fun staleUploadFromOldDestination_cannotBecomeTheNewTargetsBaseline() {
+        content = "切换目标后同一内容"
+        val oldConfig = requireNotNull(SyncSettings.config(context))
+
+        SyncSettings.saveConfig(
+            context,
+            SyncConfig("http://127.0.0.1:2/dav/", "note.txt", "u", "p")
+        )
+        // 模拟旧目标 A 的在途上传在 saveConfig 之后才完成，把 A 的哈希写回。
+        // 只比内容哈希的实现会因此让新目标 B 误判「没改动」；目标身份不同必须继续上传。
+        SyncSettings.recordSuccess(
+            context,
+            SyncEngine.sha256Hex(content.toByteArray()),
+            1_735_689_600L,
+            destination = SyncSettings.destinationKey(oldConfig)
+        )
+
+        val status = request()
+        assertTrue("新目标必须照常上传：$status", status is SyncStatus.Success)
+        assertEquals("旧目标的迟到成功不能成为新目标的基线", 1, client.putAttempts)
     }
 
     // ------------------------------------------------------------ 失败锚点

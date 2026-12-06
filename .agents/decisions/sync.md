@@ -106,3 +106,14 @@
 - **Tradeoffs**：明文 http 下凭据与内容可被同网段窃听；用户安装的 CA 可能被滥用（这是用户自己的选择）。
 - **Watch out**：不要删除风险提示；不要把 `user` CA 去掉；TLS 固定仍是「额外」层，不替代系统校验。
 - **Source**：v7.2、`network_security_config.xml` 顶部注释
+
+### D10: 上传基线绑定目标身份
+
+- **What**：持久化「上次成功上传的目标身份」（`baseUrl + "\n" + fileName`，不含凭据）与内容哈希；`SyncManager.uploadOnce` 只有在**目标身份一致且内容哈希未变**时才零请求。`SyncSettings.saveConfig` 检测到目标变化时额外清空运行时状态（上次结果/时间、重试预算、哈希与身份）。
+- **Why**：2026-12-06 审计 C-01：旧实现只比内容哈希；用户从目标 A 切到 B、内容不变时会被判定「无改动」，B 静默收到零请求。只做「保存时清哈希」仍有一个竞态：A 的在途上传可能在清空之后完成，把 A 的哈希写回，B 又会误判。把目标身份一起存下来，才能让在途上传写回的是 A 的身份，B 下一次比较必然不匹配。
+- **Alternatives**：只清哈希（有在途写回竞态）；按目标分别存多份哈希（要迁移、要清理旧目标）；目标变化后无条件 PUT（每次保存都重传，浪费）。
+- **Chosen**：目标身份 + 内容哈希双基准；目标变化清运行时状态；同一目标仍由内容哈希短路。升级前没有身份键的老数据按「目标未知」处理，下一次同步保守重传一次。
+- **Tradeoffs**：升级后第一次同步可能多一个历史文件；切换目标会丢掉旧目标的「上次成功 / 上次访问」诊断；切回旧目标会多一个新文件（单向上传，可接受）。
+- **Watch out**：不要简化回「只看哈希」；零请求空跑也要写回目标身份；`saveConfig` 收到的是归一化后的 `baseUrl` / `fileName`，比较时不要再自行改尾斜杠；`resetRuntimeState` 必须同时删身份键。
+- **SUPERSEDES**：D6 中「请求只由内容哈希决定」的部分。
+- **Source**：2026-12-06 审计 C-01、`SyncSettings.destinationKey`、`SyncManager.uploadOnce`、`SyncManagerUploadTest.destinationChange_withUnchangedContent_uploadsToTheNewTarget`

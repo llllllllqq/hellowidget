@@ -192,7 +192,13 @@ class SyncManagerTest {
 
     @Test
     fun noUpload_whenContentUnchanged_sendsNothingAndIsSilent() {
-        SyncSettings.recordSuccess(context, SyncEngine.sha256Hex(content.toByteArray()), 1_735_689_600L)
+        val config = requireNotNull(SyncSettings.config(context))
+        SyncSettings.recordSuccess(
+            context,
+            SyncEngine.sha256Hex(content.toByteArray()),
+            1_735_689_600L,
+            destination = SyncSettings.destinationKey(config)
+        )
 
         val status = sync()
 

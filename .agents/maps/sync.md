@@ -2,11 +2,12 @@
 
 > 静态现状快照，不是决策历史。决策见 `.agents/decisions/sync.md`。
 > Verified: 2026-12-05
+> Maintained: 2026-12-06（仅更新目标切换语义，未全量复核）
 
 ## 职责
 
 - 把本机正文**单向**上传到用户自己的 WebDAV 目录。
-- 判定基准只有两个哈希：当前内容的 `sha256Hex` 与「上次成功上传」的 `lastUploadedHash`。
+- 判定基准是「目标身份 + 两个哈希」：同一目标下只比当前内容的 `sha256Hex` 与「上次成功上传」的 `lastUploadedHash`；目标身份（`baseUrl` + `fileName`）与哈希一起持久化，目标变化会清空基线，同一内容也会向新目标上传一次。
 - 变了就整份 `PUT` 成一个**新文件**；没变就一个请求都不发。
 - 每次上传写新文件：`<前缀><yyyyMMdd_HHmmss_SSS><扩展名>`。
 - 云端天然保留全部历史：旧文件永不覆盖、不改名、不清理。
@@ -15,7 +16,7 @@
 - 真的上传成功与失败都有用户可见反馈（零请求空跑是静默的）。
 - **明确不做**：不 `HEAD`/`PROPFIND`/`GET`/`DELETE`/`MOVE`/`COPY`，不读云端、不比对 ETag/时间/大小、不下载、不合并、无冲突处理。
 - 也不做双向同步、定期/周期任务、后台常驻、多文件或目录级同步。
-- 不保存任何云端元数据，只存本机事实（配置、上传哈希与时间戳、结果/错误、访问锚点、重试预算、启动通道 token）。
+- 不保存任何云端元数据，只存本机事实（配置、上传哈希与目标身份、时间戳、结果/错误、访问锚点、重试预算、启动通道 token）。
 
 ## 关键类型
 
@@ -121,7 +122,7 @@
 - **绝不跟随跳转**：`followRedirects(false)` + `followSslRedirects(false)`；3xx 映射成 `WebDavError.REDIRECT`，提示「请直接填写最终地址」——防止 Basic 凭据被 302 带到第三方域名。
 - **TOFU 只增不减**：系统信任锚永远先校验，指纹只是额外放行；指纹不匹配时会话仍交给系统校验，绝不「信任所有证书」；新指纹只写 pending，必须用户确认。
 - **绝不并发 PUT**：`SyncManager` 的 `Mutex` 覆盖整个 `doSync`，前台服务与 JobScheduler 共用同一把锁。
-- **要不要发请求只由内容哈希决定**：`SyncEngine.hasLocalChanges`；「本地无改动」也走 `Success`，但 `uploaded=false` 且不更新 `lastServerContactAt`。
+- **要不要发请求由「目标身份 + 内容哈希」决定**：`uploadOnce` 先比 `lastUploadedDestination`；一致时才用 `SyncEngine.hasLocalChanges` 比内容。目标变化会清空哈希与身份，因此同一内容也会向新目标发一次 PUT。「本地无改动」也走 `Success`，但 `uploaded=false` 且不更新 `lastServerContactAt`；升级前没有身份键的老数据会保守重传一次。
 - **只有失败才有重试间隔**：成功（含零请求空跑）会 `SyncRetry.cancel` 并清零预算；代码中**不存在**节流闸门/最小同步间隔（30 分钟、1 分钟的闸门均已不在代码中）。
 - 唯一间隔：`SyncWindowRetry` 的 1s/3s，以及 JobScheduler 的 30s 最短延迟与 60s 起指数退避。
 - **口令不入日志/界面/通知**：`SyncManager.sanitize(detail, password)` 把口令替换成 `***` 后才进日志、Toast、失败通知。
