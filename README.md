@@ -35,7 +35,7 @@
 - 颜色 / 背景 / 编辑器配色改成可点整行，打开 HSV 色盘 + 手动 RGBA 取色器；背景透明度并入 A 通道。
 - 背景改存完整 ARGB；旧「RGB + 百分比」在读取时迁移；新增回归断言。
 - 「恢复默认设置」「关于 / 帮助」改成 Material 3 outlined / tonal 外观，未新增 material 依赖。
-- JVM **223** 条；API 35/36 仪器化各 **21** 条；qa run [48779846707](https://github.com/llllllllqq/hellowidget/actions/runs/48779846707)。
+- JVM **223** 条；API 35/36 仪器化各 **21** 条；qa run [48780679608](https://github.com/llllllllqq/hellowidget/actions/runs/48780679608)。
 
 最近三版：
 
