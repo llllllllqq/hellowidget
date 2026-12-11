@@ -2,6 +2,12 @@
 <!--
     设置页：页面外壳颜色（背景/文字/分隔线）跟随系统深色模式，
     但小组件的色板与预览使用用户自选颜色，不随主题变化。
+
+    v8.8.0：
+    - 小组件字号与编辑器字号分成两个「点选列表」，不再共用一根滑杆；
+    - 颜色 / 背景 / 编辑器配色从「色板 + 透明度滑杆」改成可点整行，
+      点开后是 HSV 色盘 + 手动 RGBA 输入（见 ColorPickerDialog）；
+    - 底部两个按钮改成 Material 3 外观（tonal / outlined）。
 -->
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
@@ -30,7 +36,7 @@
             android:textSize="20sp"
             android:textStyle="bold" />
 
-        <!-- 实时预览 -->
+        <!-- 实时预览：小组件外观（字号 / 文字色 / 背景色） -->
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -72,39 +78,49 @@
             android:textSize="16sp"
             android:textStyle="bold" />
 
-        <!-- 字体大小 -->
+        <!-- 小组件字体大小：点选列表 -->
         <TextView
             android:id="@+id/font_size_label"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
-            android:labelFor="@id/font_size_seek"
+            android:labelFor="@id/font_size_row"
             android:text="@string/settings_font_size"
             android:textColor="@color/settings_text"
             android:textSize="16sp" />
 
         <LinearLayout
+            android:id="@+id/font_size_row"
+            style="@style/Widget.HelloWidget.SettingRow"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:gravity="center_vertical"
+            android:layout_marginTop="8dp"
             android:orientation="horizontal">
-
-            <SeekBar
-                android:id="@+id/font_size_seek"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:max="24" />
 
             <TextView
                 android:id="@+id/font_size_value"
-                android:layout_width="56dp"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:gravity="end"
+                android:layout_weight="1"
                 android:text="@string/settings_font_size_placeholder"
                 android:textColor="@color/settings_text"
-                android:textSize="15sp" />
+                android:textSize="16sp" />
+
+            <ImageView
+                android:layout_width="24dp"
+                android:layout_height="24dp"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_chevron_right"
+                android:tint="@color/settings_secondary" />
         </LinearLayout>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:text="@string/settings_font_size_hint"
+            android:textColor="@color/settings_secondary"
+            android:textSize="12sp" />
 
         <!-- 字体颜色 -->
         <TextView
@@ -112,79 +128,91 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
+            android:labelFor="@id/text_color_row"
             android:text="@string/settings_text_color"
             android:textColor="@color/settings_text"
             android:textSize="16sp" />
 
-        <HorizontalScrollView
+        <LinearLayout
+            android:id="@+id/text_color_row"
+            style="@style/Widget.HelloWidget.SettingRow"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:scrollbars="none">
+            android:orientation="horizontal">
 
-            <LinearLayout
-                android:id="@+id/text_color_swatches"
-                android:layout_width="wrap_content"
+            <View
+                android:id="@+id/text_color_swatch"
+                android:layout_width="32dp"
+                android:layout_height="32dp" />
+
+            <TextView
+                android:id="@+id/text_color_value"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:orientation="horizontal" />
-        </HorizontalScrollView>
+                android:layout_marginStart="12dp"
+                android:layout_weight="1"
+                android:textColor="@color/settings_text"
+                android:textSize="15sp"
+                tools:text="#FFFFFFFF" />
 
-        <!-- 背景颜色 -->
+            <ImageView
+                android:layout_width="24dp"
+                android:layout_height="24dp"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_chevron_right"
+                android:tint="@color/settings_secondary" />
+        </LinearLayout>
+
+        <!-- 背景颜色（含透明度） -->
         <TextView
             android:id="@+id/bg_color_label"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
+            android:labelFor="@id/bg_color_row"
             android:text="@string/settings_bg_color"
             android:textColor="@color/settings_text"
             android:textSize="16sp" />
 
-        <HorizontalScrollView
+        <LinearLayout
+            android:id="@+id/bg_color_row"
+            style="@style/Widget.HelloWidget.SettingRow"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:scrollbars="none">
-
-            <LinearLayout
-                android:id="@+id/bg_color_swatches"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal" />
-        </HorizontalScrollView>
-
-        <!-- 背景透明度 -->
-        <TextView
-            android:id="@+id/bg_alpha_label"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:labelFor="@id/bg_alpha_seek"
-            android:text="@string/settings_bg_alpha"
-            android:textColor="@color/settings_text"
-            android:textSize="16sp" />
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center_vertical"
             android:orientation="horizontal">
 
-            <SeekBar
-                android:id="@+id/bg_alpha_seek"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:max="100" />
+            <View
+                android:id="@+id/bg_color_swatch"
+                android:layout_width="32dp"
+                android:layout_height="32dp" />
 
             <TextView
-                android:id="@+id/bg_alpha_value"
-                android:layout_width="56dp"
+                android:id="@+id/bg_color_value"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:gravity="end"
-                android:text="@string/settings_bg_alpha_placeholder"
+                android:layout_marginStart="12dp"
+                android:layout_weight="1"
                 android:textColor="@color/settings_text"
-                android:textSize="15sp" />
+                android:textSize="15sp"
+                tools:text="#FF000000" />
+
+            <ImageView
+                android:layout_width="24dp"
+                android:layout_height="24dp"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_chevron_right"
+                android:tint="@color/settings_secondary" />
         </LinearLayout>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:text="@string/settings_bg_color_hint"
+            android:textColor="@color/settings_secondary"
+            android:textSize="12sp" />
 
         <!-- 编辑器颜色：浅色模式 -->
         <View
@@ -203,32 +231,95 @@
             android:textSize="16sp"
             android:textStyle="bold" />
 
+        <!-- 编辑器字号：与小组件字号独立，同样是点选列表 -->
+        <TextView
+            android:id="@+id/editor_font_size_label"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:labelFor="@id/editor_font_size_row"
+            android:text="@string/settings_editor_font_size"
+            android:textColor="@color/settings_text"
+            android:textSize="16sp" />
+
+        <LinearLayout
+            android:id="@+id/editor_font_size_row"
+            style="@style/Widget.HelloWidget.SettingRow"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/editor_font_size_value"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/settings_font_size_placeholder"
+                android:textColor="@color/settings_text"
+                android:textSize="16sp" />
+
+            <ImageView
+                android:layout_width="24dp"
+                android:layout_height="24dp"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_chevron_right"
+                android:tint="@color/settings_secondary" />
+        </LinearLayout>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:text="@string/settings_font_size_hint"
+            android:textColor="@color/settings_secondary"
+            android:textSize="12sp" />
+
         <TextView
             android:id="@+id/editor_light_bg_label"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
+            android:labelFor="@id/editor_light_bg_row"
             android:text="@string/settings_bg_color"
             android:textColor="@color/settings_text"
             android:textSize="16sp" />
 
-        <HorizontalScrollView
+        <LinearLayout
+            android:id="@+id/editor_light_bg_row"
+            style="@style/Widget.HelloWidget.SettingRow"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:scrollbars="none">
+            android:orientation="horizontal">
 
-            <LinearLayout
-                android:id="@+id/editor_light_bg_swatches"
-                android:layout_width="wrap_content"
+            <View
+                android:id="@+id/editor_light_bg_swatch"
+                android:layout_width="32dp"
+                android:layout_height="32dp" />
+
+            <TextView
+                android:id="@+id/editor_light_bg_value"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:orientation="horizontal" />
-        </HorizontalScrollView>
+                android:layout_marginStart="12dp"
+                android:layout_weight="1"
+                android:textColor="@color/settings_text"
+                android:textSize="15sp"
+                tools:text="#FFFFFFFF" />
+
+            <ImageView
+                android:layout_width="24dp"
+                android:layout_height="24dp"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_chevron_right"
+                android:tint="@color/settings_secondary" />
+        </LinearLayout>
 
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
+            android:layout_marginTop="6dp"
             android:text="@string/settings_editor_bg_hint"
             android:textColor="@color/settings_secondary"
             android:textSize="12sp" />
@@ -238,22 +329,41 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
+            android:labelFor="@id/editor_light_text_row"
             android:text="@string/settings_editor_text_color"
             android:textColor="@color/settings_text"
             android:textSize="16sp" />
 
-        <HorizontalScrollView
+        <LinearLayout
+            android:id="@+id/editor_light_text_row"
+            style="@style/Widget.HelloWidget.SettingRow"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:scrollbars="none">
+            android:orientation="horizontal">
 
-            <LinearLayout
-                android:id="@+id/editor_light_text_swatches"
-                android:layout_width="wrap_content"
+            <View
+                android:id="@+id/editor_light_text_swatch"
+                android:layout_width="32dp"
+                android:layout_height="32dp" />
+
+            <TextView
+                android:id="@+id/editor_light_text_value"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:orientation="horizontal" />
-        </HorizontalScrollView>
+                android:layout_marginStart="12dp"
+                android:layout_weight="1"
+                android:textColor="@color/settings_text"
+                android:textSize="15sp"
+                tools:text="#FF000000" />
+
+            <ImageView
+                android:layout_width="24dp"
+                android:layout_height="24dp"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_chevron_right"
+                android:tint="@color/settings_secondary" />
+        </LinearLayout>
 
         <!-- 编辑器颜色：深色模式 -->
         <View
@@ -277,27 +387,46 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
+            android:labelFor="@id/editor_dark_bg_row"
             android:text="@string/settings_bg_color"
             android:textColor="@color/settings_text"
             android:textSize="16sp" />
 
-        <HorizontalScrollView
+        <LinearLayout
+            android:id="@+id/editor_dark_bg_row"
+            style="@style/Widget.HelloWidget.SettingRow"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:scrollbars="none">
+            android:orientation="horizontal">
 
-            <LinearLayout
-                android:id="@+id/editor_dark_bg_swatches"
-                android:layout_width="wrap_content"
+            <View
+                android:id="@+id/editor_dark_bg_swatch"
+                android:layout_width="32dp"
+                android:layout_height="32dp" />
+
+            <TextView
+                android:id="@+id/editor_dark_bg_value"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:orientation="horizontal" />
-        </HorizontalScrollView>
+                android:layout_marginStart="12dp"
+                android:layout_weight="1"
+                android:textColor="@color/settings_text"
+                android:textSize="15sp"
+                tools:text="#FF000000" />
+
+            <ImageView
+                android:layout_width="24dp"
+                android:layout_height="24dp"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_chevron_right"
+                android:tint="@color/settings_secondary" />
+        </LinearLayout>
 
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
+            android:layout_marginTop="6dp"
             android:text="@string/settings_editor_bg_hint"
             android:textColor="@color/settings_secondary"
             android:textSize="12sp" />
@@ -307,43 +436,63 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
+            android:labelFor="@id/editor_dark_text_row"
             android:text="@string/settings_editor_text_color"
             android:textColor="@color/settings_text"
             android:textSize="16sp" />
 
-        <HorizontalScrollView
+        <LinearLayout
+            android:id="@+id/editor_dark_text_row"
+            style="@style/Widget.HelloWidget.SettingRow"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:scrollbars="none">
+            android:orientation="horizontal">
 
-            <LinearLayout
-                android:id="@+id/editor_dark_text_swatches"
-                android:layout_width="wrap_content"
+            <View
+                android:id="@+id/editor_dark_text_swatch"
+                android:layout_width="32dp"
+                android:layout_height="32dp" />
+
+            <TextView
+                android:id="@+id/editor_dark_text_value"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:orientation="horizontal" />
-        </HorizontalScrollView>
+                android:layout_marginStart="12dp"
+                android:layout_weight="1"
+                android:textColor="@color/settings_text"
+                android:textSize="15sp"
+                tools:text="#FFFFFFFF" />
 
+            <ImageView
+                android:layout_width="24dp"
+                android:layout_height="24dp"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_chevron_right"
+                android:tint="@color/settings_secondary" />
+        </LinearLayout>
+
+        <!--
+            v8.8.0：底部两个按钮改成 Material 3 外观（tonal / outlined），
+            仍保持全宽、48dp 触摸目标与原有位置：恢复默认设置在上，关于在下。
+        -->
         <Button
             android:id="@+id/btn_reset"
+            style="@style/Widget.HelloWidget.Button.Outlined"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="24dp"
-            android:minHeight="48dp"
+            android:drawableStart="@drawable/ic_restore"
             android:text="@string/settings_reset" />
 
-        <!--
-            v8.6.1：恢复默认设置 / 关于统一为同一种长方形文字按钮，放在设置页最底部。
-            AboutActivity 不导出，只能从「关于 / 帮助」按钮进入。
-        -->
         <Button
             android:id="@+id/helpButton"
+            style="@style/Widget.HelloWidget.Button.Tonal"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
-            android:minHeight="48dp"
+            android:drawableStart="@drawable/ic_info"
             android:text="@string/about_entry" />
-
 
     </LinearLayout>
 </ScrollView>

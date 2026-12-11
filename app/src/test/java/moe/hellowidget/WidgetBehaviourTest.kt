@@ -190,6 +190,45 @@ class WidgetBehaviourTest {
     }
 
     @Test
+    fun factory_widgetFontSize_isIndependentFromEditorFontSize() {
+        // v8.8.0：两组字号分开后，编辑器设置不能偷偷改变桌面小组件。
+        app.prefs.edit()
+            .putFloat(WidgetSettings.KEY_FONT_SIZE, 14f)
+            .putFloat(EditorSettings.KEY_FONT_SIZE, 30f)
+            .commit()
+        val factory = TextWidgetService.TextWidgetFactory(app)
+        factory.onCreate()
+
+        val item = factory.getViewAt(0).apply(app, null) as TextView
+        val expectedPx = TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_SP,
+            14f,
+            app.resources.displayMetrics
+        )
+        assertEquals(
+            "小组件字号必须仍然是 14sp（不能读成编辑器字号）",
+            expectedPx,
+            item.textSize,
+            0.01f
+        )
+    }
+
+    @Test
+    fun provider_usesArgbBackground_includingAlpha() {
+        val argb = Color.argb(128, 0x12, 0x34, 0x56)
+        app.prefs.edit()
+            .putInt(WidgetSettings.KEY_BG_ARGB, argb)
+            .commit()
+
+        val root = TextWidgetProvider.buildWidgetViews(app, appWidgetId = 9).apply(app, null)
+        assertEquals(
+            "根容器必须拿到完整的 ARGB（v8.8.0 手动 RGBA 的 A 通道不能被丢掉）",
+            argb,
+            (root.background as ColorDrawable).color
+        )
+    }
+
+    @Test
     fun factory_emptyContent_showsEmptyHint() {
         assertTrue("前置条件：写入空内容", runBlocking { ContentStore.write("") })
 

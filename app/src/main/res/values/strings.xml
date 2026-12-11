@@ -31,12 +31,13 @@
     <string name="settings_title">设置</string>
     <string name="settings_preview">实时预览</string>
     <string name="settings_preview_sample">示例文字：字体、颜色、背景会实时跟随设置变化。\n第二行用于观察行距效果。</string>
-    <string name="settings_font_size">字体大小（小组件与编辑器同步）</string>
+    <string name="settings_font_size">小组件字体大小</string>
+    <string name="settings_editor_font_size">编辑器文字大小</string>
     <string name="settings_font_size_value">%1$dsp</string>
+    <string name="settings_font_size_hint">点按选择字号（小组件与编辑器可分别设置）</string>
     <string name="settings_text_color">字体颜色</string>
     <string name="settings_bg_color">背景颜色</string>
-    <string name="settings_bg_alpha">背景透明度（不透明 ← 透明）</string>
-    <string name="settings_bg_alpha_value">%1$d%%</string>
+    <string name="settings_bg_color_hint">点按编辑颜色：可直接输入 RGBA，也可拖动色盘选色</string>
     <string name="settings_reset">恢复默认设置</string>
     <!-- v8.6.0：设置页底部的关于页入口与关于页 -->
     <string name="about_entry">关于 / 帮助</string>
@@ -53,19 +54,21 @@
 
     <!-- 布局中的占位文本（运行时会被真实数值覆盖，仅用于可视化编辑） -->
     <string name="settings_font_size_placeholder">14sp</string>
-    <string name="settings_bg_alpha_placeholder">100%</string>
 
     <!-- 无障碍 -->
-    <string name="a11y_swatch_description">%1$s：%2$s</string>
-    <string name="a11y_selected">已选中</string>
-    <string name="a11y_not_selected">未选中</string>
-    <string name="a11y_custom_color">%1$s（自定义颜色）</string>
-    <string name="color_none">无背景</string>
+    <string name="a11y_font_size_row">%1$s：%2$dsp，点按选择</string>
+    <string name="a11y_color_row">%1$s：%2$s，点按编辑</string>
+    <string name="a11y_color_picker">颜色选择器：拖动色盘选色，或输入 A、R、G、B</string>
+    <string name="color_channel_alpha">A</string>
+    <string name="color_channel_red">R</string>
+    <string name="color_channel_green">G</string>
+    <string name="color_channel_blue">B</string>
+    <string name="color_picker_invalid">请输入 0–255 的整数</string>
 
     <!-- 编辑器颜色（浅色/深色模式） -->
     <string name="settings_section_widget">小组件外观</string>
-    <string name="settings_section_editor_light">编辑器颜色（浅色模式）</string>
-    <string name="settings_section_editor_dark">编辑器颜色（深色模式）</string>
+    <string name="settings_section_editor_light">编辑器外观（浅色模式）</string>
+    <string name="settings_section_editor_dark">编辑器外观（深色模式）</string>
     <string name="settings_editor_text_color">文字颜色</string>
     <string name="settings_editor_bg_hint">「无背景」= 跟随系统主题背景（浅色=白，深色=黑）</string>
     <string name="color_picker_title_editor_light_bg">自定义浅色模式编辑器背景颜色</string>

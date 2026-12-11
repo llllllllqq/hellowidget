@@ -771,9 +771,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
-     * 按当前系统浅色/深色模式应用用户自定义的编辑器背景色与文字色，
-     * 并把编辑区字号同步成设置页里的「字体大小」（v7.7：与桌面小组件共用一个值）。
+     * 按当前系统浅色/深色模式应用用户自定义的编辑器背景色、文字色与字号。
      * 每次回到前台（含从设置页返回、深色模式重建后）都会重新应用。
+     *
+     * v8.8.0：字号改读 [EditorSettings.fontSp]，不再与桌面小组件共用
+     * [WidgetSettings.fontSp]；设置页可以分别调整两者。用 sp，仍跟随系统字体缩放。
+     * 背景允许 RGBA 半透明；全透明（alpha=0）时透出窗口底色。
      *
      * v8.3.0 起顶部导航栏（连同状态栏那条占位条）也在这一步一起上色，见 [applyTopBarColors]。
      */
@@ -782,11 +785,9 @@ class MainActivity : AppCompatActivity() {
         val bg = EditorSettings.bg(this, night)
         val text = EditorSettings.textColor(this, night)
         binding.editor.setTextColor(text)
-        // 字号跟随「小组件字体大小」：设置页改一次，小组件与编辑区同时生效。
-        // 用 sp，跟随系统字体缩放设置（与布局里的 textSize 单位一致）。
-        binding.editor.setTextSize(TypedValue.COMPLEX_UNIT_SP, WidgetSettings.fontSp(this))
-        // 「无背景」（透明）= 跟随系统主题背景（浅色=白，深色=黑）
-        binding.editorScroll.setBackgroundColor(if (bg == Color.TRANSPARENT) Color.TRANSPARENT else bg)
+        binding.editor.setTextSize(TypedValue.COMPLEX_UNIT_SP, EditorSettings.fontSp(this))
+        // alpha=0 时 color 本身就能表示「完全透明」，不需要再和 Color.TRANSPARENT 比较。
+        binding.editorScroll.setBackgroundColor(bg)
         // 提示文字用文字色半透明，保证任意配色下都清晰可见
         binding.editor.setHintTextColor(
             Color.argb(128, Color.red(text), Color.green(text), Color.blue(text))
@@ -827,12 +828,18 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
-     * 顶栏底色 = 编辑区在那一个模式下的背景色；「无背景」（透明）取窗口底色
-     * （编辑区透出来的正是它，因此这仍然是"同色"）。
+     * 顶栏底色 = 编辑区在该模式下的背景色；全透明时取窗口底色，
+     * 半透明时先按窗口底色预合成。编辑区透出来的正是窗口底色，
+     * 因此顶栏与编辑区看起来仍然是同一块颜色。
      */
     private fun topBarBackgroundColor(night: Boolean): Int {
+        val windowBg = windowBackgroundColor(night)
         val editorBg = EditorSettings.bg(this, night)
-        if (editorBg != Color.TRANSPARENT) return editorBg
+        return EditorSettings.compositeOver(editorBg, windowBg)
+    }
+
+    /** 当前主题的窗口底色（`android:colorBackground`），解析失败时按明暗模式兜底。 */
+    private fun windowBackgroundColor(night: Boolean): Int {
         val value = TypedValue()
         if (theme.resolveAttribute(android.R.attr.colorBackground, value, true)) return value.data
         return if (night) Color.BLACK else Color.WHITE

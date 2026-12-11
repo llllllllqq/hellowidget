@@ -1,6 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- 深色模式下的设置页配色（仅页面外壳，小组件本身颜色不受影响） -->
+    <!-- v8.8.0：Material 3 按钮 / 设置行的深色配色（与浅色同名，系统深色模式自动选用）。 -->
+    <color name="settings_button_tonal_bg">#4A4458</color>
+    <color name="settings_button_tonal_text">#E8DEF8</color>
+    <color name="settings_button_outline">#938F99</color>
+    <color name="settings_button_outline_text">#D0BCFF</color>
+    <color name="settings_button_ripple">#33D0BCFF</color>
+    <color name="settings_row_ripple">#33FFFFFF</color>
+
     <color name="settings_bg">#121212</color>
     <color name="settings_text">#E6E6E6</color>
     <color name="settings_secondary">#9E9E9E</color>

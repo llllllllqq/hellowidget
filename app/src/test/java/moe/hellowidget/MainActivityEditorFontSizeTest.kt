@@ -12,10 +12,11 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.LooperMode
 
 /**
- * 需求 5：「设置里的小部件文字大小，会同步对应修改编辑器区域的文字大小」。
+ * v8.8.0：编辑器字号与小组件字号**分开**。
  *
- * 小组件字体大小存在 [WidgetSettings.KEY_FONT_SIZE]（sp）。编辑器每次回到前台
- * 都会重新应用外观，因此「改完设置返回 → 字号立刻跟着变」是可验证的确定性行为。
+ * 旧版本两者共用 [WidgetSettings.KEY_FONT_SIZE]；现在编辑器读
+ * [EditorSettings.KEY_FONT_SIZE]，新键缺失时回退到旧键以保证升级平滑。
+ * 小组件侧仍走 v8.6.1 的「应用进程算 px」路径，见 WidgetBehaviourTest。
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -29,14 +30,33 @@ class MainActivityEditorFontSizeTest {
         TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, app.resources.displayMetrics)
 
     @Test
-    fun editorFontSize_equalsTheWidgetFontSizeSetting() {
+    fun editorFontSize_usesTheEditorSetting_notTheWidgetSetting() {
+        app.prefs.edit()
+            .putFloat(WidgetSettings.KEY_FONT_SIZE, 28f)
+            .putFloat(EditorSettings.KEY_FONT_SIZE, 18f)
+            .apply()
+
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        awaitEditorEnabled(activity)
+
+        assertEquals(
+            "编辑器字号必须读 EditorSettings.KEY_FONT_SIZE，不能继续跟小组件共用",
+            px(18f),
+            editorOf(activity).textSize,
+            0.01f
+        )
+    }
+
+    @Test
+    fun editorFontSize_fallsBackToLegacySharedValue_whenEditorKeyIsMissing() {
+        // v8.7.0 及更早只有 widget_font_size；升级后编辑器不能突然变回 14sp。
         app.prefs.edit().putFloat(WidgetSettings.KEY_FONT_SIZE, 22f).apply()
 
         val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
         awaitEditorEnabled(activity)
 
         assertEquals(
-            "编辑器字号必须等于设置里的「字体大小」",
+            "编辑器新键缺失时应回退到旧版共享字号",
             px(22f),
             editorOf(activity).textSize,
             0.01f
@@ -44,13 +64,12 @@ class MainActivityEditorFontSizeTest {
     }
 
     @Test
-    fun editorFontSize_defaultsToTheWidgetDefault() {
+    fun editorFontSize_defaultsToFourteen() {
         val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
         awaitEditorEnabled(activity)
 
         assertEquals(
-            "未改过设置时，编辑器字号应当就是小组件默认字号",
-            px(WidgetSettings.DEFAULT_FONT_SP),
+            px(EditorSettings.DEFAULT_FONT_SP),
             editorOf(activity).textSize,
             0.01f
         )
@@ -62,12 +81,15 @@ class MainActivityEditorFontSizeTest {
         val activity = controller.get()
         awaitEditorEnabled(activity)
 
-        // 用户在设置页把字体大小拖到 30sp，然后返回编辑页（onResume 重新应用外观）
-        app.prefs.edit().putFloat(WidgetSettings.KEY_FONT_SIZE, 30f).apply()
+        // 用户在设置页把编辑器字号改成 30sp，小组件仍是 20sp，然后返回编辑页。
+        app.prefs.edit()
+            .putFloat(WidgetSettings.KEY_FONT_SIZE, 20f)
+            .putFloat(EditorSettings.KEY_FONT_SIZE, 30f)
+            .apply()
         controller.pause().resume()
 
         assertEquals(
-            "从设置页返回后编辑器字号必须跟着更新",
+            "从设置页返回后编辑器字号必须跟着编辑器设置更新",
             px(30f),
             editorOf(activity).textSize,
             0.01f

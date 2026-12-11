@@ -38,7 +38,7 @@
 
 ### `app/settings`
 
-- **路径**：`app/src/main/java/moe/hellowidget/SettingsActivity.kt`、`AboutActivity.kt`、`NotificationPermissionPrompt.kt`、`app/src/main/res/layout/activity_settings.xml`、`app/src/main/res/layout/activity_about.xml`
+- **路径**：`app/src/main/java/moe/hellowidget/SettingsActivity.kt`、`ColorPickerDialog.kt`、`AboutActivity.kt`、`NotificationPermissionPrompt.kt`、`app/src/main/res/layout/activity_settings.xml`、`app/src/main/res/layout/activity_about.xml`
 - **职责**：外观设置（字号 / 字体色 / 背景色 / 透明度 / 深色模式配色 / 实时预览）；恢复默认设置；关于 / 帮助入口；首次启动通知权限说明；离线关于页（只读构建期快照、固定仓库链接）。
 - **文档**：[map](maps/app/settings.md) · [decisions](decisions/app/settings.md)
 

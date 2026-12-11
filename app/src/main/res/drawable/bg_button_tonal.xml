@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    v8.8.0：Material 3 Tonal Button 的外观（未引入 material 依赖）。
+
+    规格取自 Material 3 buttons：filled tonal 用 secondaryContainer 底、
+    onSecondaryContainer 文字、全圆角、无阴影，按下时叠一层 state layer。
+    AppCompat 没有 MaterialButton，所以用 ripple + shape 手工实现。
+-->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+    android:color="@color/settings_button_ripple">
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="24dp" />
+            <solid android:color="@color/settings_button_tonal_bg" />
+        </shape>
+    </item>
+</ripple>

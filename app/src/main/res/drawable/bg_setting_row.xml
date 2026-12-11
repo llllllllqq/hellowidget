@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    v8.8.0：设置页里「字号 / 颜色」这类可点整行的底。
+
+    浅色模式用 settings_panel 的浅灰，深色模式用同一套 values-night 颜色；
+    圆角 12dp + ripple，让一行看起来像可操作的 Material list item。
+-->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+    android:color="@color/settings_row_ripple">
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="12dp" />
+            <solid android:color="@color/settings_panel" />
+        </shape>
+    </item>
+</ripple>
