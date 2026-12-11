@@ -45,7 +45,7 @@
         <item name="android:drawableTint">@color/settings_button_outline_text</item>
     </style>
 
-    <style name="Widget.HelloWidget.SettingRow">
+    <style name="HelloWidgetSettingRow">
         <item name="android:background">@drawable/bg_setting_row</item>
         <item name="android:minHeight">48dp</item>
         <item name="android:paddingStart">12dp</item>
