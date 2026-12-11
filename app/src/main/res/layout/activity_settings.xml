@@ -10,6 +10,7 @@
     - 底部两个按钮改成 Material 3 外观（tonal / outlined）。
 -->
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -111,7 +112,7 @@
                 android:layout_height="24dp"
                 android:contentDescription="@null"
                 android:src="@drawable/ic_chevron_right"
-                android:tint="@color/settings_secondary" />
+                app:tint="@color/settings_secondary" />
         </LinearLayout>
 
         <TextView
@@ -161,7 +162,7 @@
                 android:layout_height="24dp"
                 android:contentDescription="@null"
                 android:src="@drawable/ic_chevron_right"
-                android:tint="@color/settings_secondary" />
+                app:tint="@color/settings_secondary" />
         </LinearLayout>
 
         <!-- 背景颜色（含透明度） -->
@@ -203,7 +204,7 @@
                 android:layout_height="24dp"
                 android:contentDescription="@null"
                 android:src="@drawable/ic_chevron_right"
-                android:tint="@color/settings_secondary" />
+                app:tint="@color/settings_secondary" />
         </LinearLayout>
 
         <TextView
@@ -264,7 +265,7 @@
                 android:layout_height="24dp"
                 android:contentDescription="@null"
                 android:src="@drawable/ic_chevron_right"
-                android:tint="@color/settings_secondary" />
+                app:tint="@color/settings_secondary" />
         </LinearLayout>
 
         <TextView
@@ -313,7 +314,7 @@
                 android:layout_height="24dp"
                 android:contentDescription="@null"
                 android:src="@drawable/ic_chevron_right"
-                android:tint="@color/settings_secondary" />
+                app:tint="@color/settings_secondary" />
         </LinearLayout>
 
         <TextView
@@ -362,7 +363,7 @@
                 android:layout_height="24dp"
                 android:contentDescription="@null"
                 android:src="@drawable/ic_chevron_right"
-                android:tint="@color/settings_secondary" />
+                app:tint="@color/settings_secondary" />
         </LinearLayout>
 
         <!-- 编辑器颜色：深色模式 -->
@@ -420,7 +421,7 @@
                 android:layout_height="24dp"
                 android:contentDescription="@null"
                 android:src="@drawable/ic_chevron_right"
-                android:tint="@color/settings_secondary" />
+                app:tint="@color/settings_secondary" />
         </LinearLayout>
 
         <TextView
@@ -469,7 +470,7 @@
                 android:layout_height="24dp"
                 android:contentDescription="@null"
                 android:src="@drawable/ic_chevron_right"
-                android:tint="@color/settings_secondary" />
+                app:tint="@color/settings_secondary" />
         </LinearLayout>
 
         <!--
