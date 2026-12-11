@@ -1,7 +1,7 @@
 # app/shell Map
 
 > 静态现状快照，不是决策历史。决策见 `.agents/decisions/app/shell.md`。
-> Verified: 2026-12-06
+> Maintained: 2026-12-11（未全量复核：新增 Material 3 按钮样式与取色器所需颜色/图标）
 
 ## 职责
 

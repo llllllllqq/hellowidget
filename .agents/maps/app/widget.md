@@ -2,13 +2,13 @@
 
 > 静态现状快照，不是决策历史。决策见 `.agents/decisions/app/widget.md`。
 > Verified: 2026-12-05
-> Maintained: 2026-12-06（仅更新 prefs 入口，未全量复核）
+> Maintained: 2026-12-11（未全量复核：ARGB 背景与字号分离，v8.8.0）
 
 ## 职责
 
 - 把正文以**集合式小组件**（`ListView`）显示在桌面：整段内容作为单条列表项渲染，长内容在组件内上下滚动，无需常驻后台进程。
 - 提供「点开应用」的两个入口：根容器（短内容时文字下方的空白）与列表项文字，都打开 `MainActivity`。
-- 维护外观设置（字号、文字色、背景色、透明度），由设置页写入 `hello_prefs`，小组件与编辑区共用字号。
+- 维护外观设置（小组件字号、文字色、背景 ARGB），由设置页写入 `hello_prefs`；小组件字号与编辑区字号相互独立。
 - 应用更新后主动刷新，避免桌面停留在旧 `RemoteViews` 或布局 XML 的默认 14sp。
 
 ## 关键类型
@@ -17,7 +17,7 @@
 - 常量 `REQUEST_OPEN_APP_ROOT = 0` / `REQUEST_OPEN_APP_ITEM = 1`：根容器与列表项模板用不同 requestCode，避免 `PendingIntent` 互相复用。
 - `TextWidgetService : RemoteViewsService`：`onGetViewFactory` 直接返回 `TextWidgetFactory(applicationContext)`，不读 widget id、不读 `OPTION_APPWIDGET_*`。
 - `TextWidgetService.TextWidgetFactory`（`@VisibleForTesting internal`，实现 `RemoteViewsFactory`）：`onCreate` / `onDataSetChanged` → `reload()`；`getCount()` 恒为 1；`getViewAt` 组装单条 `widget_list_item`；`getViewTypeCount()` = 1、`hasStableIds()` = false、`getLoadingView()` = null。
-- `WidgetSettings`（`object`）：键 `widget_font_size`（Float，sp）、`widget_text_color`、`widget_bg_color`、`widget_bg_alpha`（0..100）；默认 14f / 白 / 透明 / 100；`effectiveBgColor` 把颜色与百分比透明度合成 ARGB。
+- `WidgetSettings`（`object`）：键 `widget_font_size`（Float，sp，只服务小组件）、`widget_text_color`、`widget_bg_argb`（完整 ARGB）；默认 14f / 白 / 透明。旧 `widget_bg_color` + `widget_bg_alpha` 只在 `bgArgb()` 里迁移读取；`effectiveBgColor` 在 alpha=0 时返回 `Color.TRANSPARENT`，否则返回完整 ARGB。
 - `WidgetUpdateReceiver : BroadcastReceiver`：只处理 `ACTION_MY_PACKAGE_REPLACED`，转调 `updateWidgets`。
 - 布局：`widget_layout.xml`（`FrameLayout` id `widget_root` + `ListView` id `widget_list`）、`widget_list_item.xml`（`TextView` id `widget_item_text`）、`widget_preview.xml`（选择器预览）、`widget_info.xml`（尺寸契约）。
 
@@ -44,7 +44,7 @@
 ## 依赖
 
 - 存储：`ContentStore.readResult()` 与 `ContentRead`（小组件唯一的数据来源）；工厂运行在本应用进程，直接读同一份 DataStore 文件。
-- 设置：`AppPreferences`（`hello_prefs`）与 `WidgetSettings`；编辑页 `applyEditorAppearance` 用同一个 `fontSp` 以 SP 设置编辑器字号。
+- 设置：`AppPreferences`（`hello_prefs`）与 `WidgetSettings`；编辑页不再读这里的 `fontSp`（v8.8.0 起读 `EditorSettings.fontSp`）。
 - 平台：`AppWidgetManager`、`RemoteViews`、`RemoteViewsService` / `RemoteViewsFactory`、`PendingIntent`、`AppWidgetProvider`、`BroadcastReceiver`。
 - 资源：`R.layout.widget_layout` / `widget_list_item` / `widget_preview`、`R.id.widget_root` / `widget_list` / `widget_item_text`、`R.string.widget_empty_hint` / `widget_read_failed` / `widget_preview_sample` / `widget_description`。
 
@@ -72,6 +72,7 @@
 
 - **默认尺寸与缩放下限**：真机添加组件确认默认 4×3，能拖到 2×1 且内容仍可读、可滚动（CI 只能钉 `widget_info.xml` 的声明值）。
 - **整块可点**：短内容时点文字下方空白、长内容时点文字，都应打开应用；在 MIUI / HyperOS 桌面上另验组件不会加载失败。
-- **字号一致性**：设置 10sp 与 34sp 各一次，在桌面与编辑区比对实际大小是否一致（验证应用进程算出的 px 在桌面进程解释后仍是同一物理尺寸）。
+- **小组件字号 px 稳定性**：设置 10sp 与 34sp 各一次，确认桌面实际大小等于应用进程算出的 px（不要求与编辑区一致，v8.8.0 起两者独立）；重点覆盖系统字体缩放/桌面 density 变化。
+- **半透明背景**：选择 A=128 的背景，确认桌面合成出的颜色符合预期（launcher 对 RemoteViews 背景 alpha 的处理只能在真机看）。
 - **包更新刷新**：覆盖安装新版本后立即观察小组件字号/配色是否仍是用户设置值（`MY_PACKAGE_REPLACED` 在真机上的到达时机 CI 无法覆盖）。
 - **`onDataSetChanged` 线程**：加日志或 StrictMode 观察回调线程，确认 `runBlocking` 读盘不会卡住桌面渲染（代码注释假设框架在后台线程回调）。

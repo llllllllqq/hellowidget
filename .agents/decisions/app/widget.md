@@ -1,7 +1,7 @@
 # app/widget Decisions
 
 > 快照，真相源是 git 历史与 `CHANGELOG.md`。新决策追加，不改写历史。
-> Last distilled: 2026-12-05 (HEAD = fb91ff3)
+> Last distilled: 2026-12-11 (HEAD = 83241ca, v8.8.0)
 
 ## 约束索引
 
@@ -11,6 +11,7 @@
 - **D4** — 监听 `MY_PACKAGE_REPLACED`，应用更新后主动刷新 RemoteViews（v8.6.1）
 - **D5** — 读盘失败显示「内容读取失败」，不显示空白（v8.4.0）
 - **D6** — 整段内容作为单条列表项渲染，靠 `ListView` 原生滚动（v3.0）
+- **D7** — 背景存完整 ARGB；小组件字号与编辑器字号独立（v8.8.0）
 
 ## 详细
 
@@ -73,3 +74,14 @@
 - **Tradeoffs**：内容很长时单个 item 很高，列表的滚动惯性/定位由框架决定；没有「跳到顶部」等交互。
 - **Watch out**：`getViewTypeCount()` 必须与实际类型一致；`hasStableIds=false` 是该实现的现状，不要为了「优化」随意改。
 - **Source**：v3.0、`TextWidgetService.kt` KDoc
+
+
+### D7: 背景 ARGB 与字号独立
+
+- **What**：`WidgetSettings` 新增 `KEY_BG_ARGB`（完整 ARGB），`effectiveBgColor()` 在 alpha=0 时返回 `Color.TRANSPARENT`，否则返回完整 ARGB；旧 `KEY_BG_COLOR` + `KEY_BG_ALPHA` 只在 `bgArgb()` 中迁移读取。小组件字号仍读 `KEY_FONT_SIZE`，但编辑器改读 `EditorSettings.KEY_FONT_SIZE`，两者不再共享。
+- **Why**：设置页要支持手动输入 RGBA；若背景继续存「RGB + 101 档百分比」，A 通道 128 会在重新打开时变成 127/128，输入值无法原样保存。字号分离是用户明确要求；小组件侧仍必须保持 v8.6.1 的 px 下发修复。
+- **Alternatives**：背景继续存百分比（丢精度）；把旧键直接解释成 ARGB（旧值 alpha 恒为 FF，会吞掉旧透明度）；编辑器继续共用 `widget_font_size`（违背分开设置）。
+- **Chosen**：新键存完整 ARGB，旧键只迁移不双写；编辑器新键缺失时回退旧共享值，设置页保存后独立。
+- **Tradeoffs**：旧背景透明度只能迁移成近似 ARGB（50% → 127/255）；降级回旧版本时旧键不会跟随新值（刻意不双写）；两组字号需要分别设置。
+- **Watch out**：`TextWidgetService` 的 px 换算路径不变；`WidgetBehaviourTest.factory_appliesConfiguredFontSizeAsExactPixels` 仍是 v8.6.1 的回归锚点；`effectiveBgColor` 的 alpha=0 判定不要改成 RGB 相等比较。
+- **Source**：v8.8.0 `83241ca`、`WidgetSettings.kt`、`TextWidgetService.kt`

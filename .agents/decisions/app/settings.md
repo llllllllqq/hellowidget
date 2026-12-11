@@ -1,7 +1,7 @@
 # app/settings Decisions
 
 > 快照，真相源是 git 历史与 `CHANGELOG.md`。新决策追加，不改写历史。
-> Last distilled: 2026-12-05 (HEAD = 79b33b1, v8.6.2)
+> Last distilled: 2026-12-11 (HEAD = 83241ca, v8.8.0)
 
 ## 约束索引
 
@@ -12,6 +12,7 @@
 - **D5** — 通知权限只在首次启动检查/询问一次；拒绝不阻塞保存与同步（v8.5.5）
 - **D6** — 「恢复默认设置」只重置外观与编辑器配色，不动正文、WebDAV 配置与通知权限（现状）
 - **D7** — 关于页第一行固定仓库链接；点击与 WebView 外链复用同一个 `openExternal()`（v8.6.2）
+- **D8** — 字号分离 + RGBA 取色器 + Material 3 按钮（v8.8.0；SUPERSEDES D4 的按钮外观部分）
 
 ## 详细
 
@@ -84,3 +85,15 @@
 - **Tradeoffs**：关于页多一行固定 UI；链接打开需要联网/浏览器，关于页自身仍零网络请求；仪器化不点击它，只钉位置/文本/可点击，真实拉起浏览器仍需真机看一眼。
 - **Watch out**：`about_repo` 必须在 `about_version` 之上（测试用 `repo.top < version.top`）；改仓库地址要同时改中英两份 `about_repo_url`；不要为这条链接恢复 `file://`/`content://` 放行。
 - **Source**：v8.6.2 `c994bee`、`CHANGELOG.md` v8.6.2 条目
+
+
+### D8: 字号分离、RGBA 取色器与 Material 3 按钮
+
+- **What**：设置页把「小组件字体大小」与「编辑器文字大小」拆成两个点选列表（10..34sp 每个整数）；颜色 / 背景 / 编辑器配色改成可点整行，打开 `ColorPickerDialog`（HSV 色盘 + 手动 A/R/G/B + `#AARRGGBB` 预览）；背景改存完整 ARGB（`widget_bg_argb`），旧 RGB + 百分比在读取时迁移。底部「恢复默认设置」「关于 / 帮助」改成 Material 3 outlined / tonal 外观。
+- **Why**：用户明确要求两组字号分开、字号滑杆改点选列表；原固定 12 色色板 + 101 档透明度滑杆无法手动输入 RGBA；底部 AppCompat Button 观感过旧（参考另一个项目 hellorename 的 Material 3 按钮）。同时必须保留 v8.6.1 的教训：小组件字号仍由应用进程算 px 后以 PX 下发，不能把换算移回桌面进程。
+- **Alternatives**：继续共用 `widget_font_size`（违背分开设置）；保留 SeekBar（窄屏易误触、无法直接选 17sp/23sp）；只为按钮引入 `com.google.android.material` 并换整套主题（新增依赖，改变全应用外观）；背景继续存百分比（A 通道 256 档会被量化成 101 档）；颜色只保留固定色板（不能输入任意 RGBA）。
+- **Chosen**：新增 `EditorSettings.KEY_FONT_SIZE`，新键缺失时回退旧共享值；字号用 `AlertDialog.setSingleChoiceItems` 列出 10..34 每个整数；`ColorPickerDialog` 用系统 Canvas 画 HSV 色盘并配 A/R/G/B 输入框，背景存 `WidgetSettings.KEY_BG_ARGB`；按钮用 `ripple` + `shape` 手绘 Material 3 tonal / outlined，不新增依赖。
+- **Tradeoffs**：两组字号不再自动同步，用户要分别设置；背景 alpha 从 101 档变成 256 档，旧 50% 迁移为 127/255（不是 128）；Material 外观是手工复刻而非官方 `MaterialButton`；HSV 色盘只表达 RGB，alpha 必须用输入框；新增自绘 View 与 drawable，增加真机像素验收面。
+- **Watch out**：`TextWidgetService` 的 `applyDimension(SP→px)` + `COMPLEX_UNIT_PX` 不能动；`WidgetSettings` 旧键不要双写；取色器只有点确认才回调落盘；两个按钮的 ID/顺序/全宽/48dp 不变，`AboutInstrumentedTest` 依赖它们。
+- **SUPERSEDES**：D4 的「统一为长方形文字 Button」外观部分（入口位置、全宽、48dp、顺序保持不变）。
+- **Source**：v8.8.0 `83241ca`、`SettingsActivity.kt`、`ColorPickerDialog.kt`、`WidgetSettings.kt`、`EditorSettings.kt`

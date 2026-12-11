@@ -52,8 +52,6 @@
     <string name="about_source">Build-time snapshot: README, MIT License, third-party notices and privacy statement. This page never goes online.</string>
     <string name="about_load_failed">Could not load the About content</string>
     <string name="about_no_browser">No app can open this link</string>
-    <string name="color_picker_title_text">Custom text color</string>
-    <string name="color_picker_title_bg">Custom background color</string>
     <string name="color_preview_text">Color preview</string>
 
     <!-- Placeholders shown in the layout editor; replaced at runtime -->
@@ -75,10 +73,6 @@
     <string name="settings_section_editor_dark">Editor appearance (dark mode)</string>
     <string name="settings_editor_text_color">Text color</string>
     <string name="settings_editor_bg_hint">"No background" follows the system theme (white in light, black in dark)</string>
-    <string name="color_picker_title_editor_light_bg">Custom light-mode editor background</string>
-    <string name="color_picker_title_editor_light_text">Custom light-mode editor text color</string>
-    <string name="color_picker_title_editor_dark_bg">Custom dark-mode editor background</string>
-    <string name="color_picker_title_editor_dark_text">Custom dark-mode editor text color</string>
 
     <!-- ===== WebDAV sync (v7.2) ===== -->
     <string name="sync_title">WebDAV sync</string>

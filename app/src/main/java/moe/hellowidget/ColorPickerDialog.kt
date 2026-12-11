@@ -197,7 +197,7 @@ internal object ColorPickerDialog {
             textSize = 16f
             gravity = Gravity.CENTER
             setSelectAllOnFocus(true)
-            setText(initial.toString())
+            setText(String.format(Locale.US, "%d", initial))
         }
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -219,7 +219,7 @@ internal object ColorPickerDialog {
         }
 
         fun setValue(value: Int) {
-            editText.setText(value.toString())
+            editText.setText(String.format(Locale.US, "%d", value))
             editText.setSelection(editText.text.length)
         }
 

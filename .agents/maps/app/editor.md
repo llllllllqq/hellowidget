@@ -2,7 +2,7 @@
 
 > 静态现状快照，不是决策历史。决策见 `.agents/decisions/app/editor.md`。
 > Verified: 2026-12-05
-> Maintained: 2026-12-06（更新 C-02 后台提示与注释漂移，未全量复核）
+> Maintained: 2026-12-11（未全量复核：字号改读 EditorSettings，v8.8.0）
 
 ## 职责
 
@@ -55,9 +55,9 @@
 
 - `MainActivity` → `ContentStore`（`readResult` / `write` / `nextSaveSequence` / `saveScope` / `takeCorruptionNotice`）：单向，编辑页不接触 DataStore、CRC 细节。
 - `MainActivity` → `sync.SyncLauncher.isReady` / `request`、`sync.SyncTrigger`、`sync.SyncRetry.schedule`、`sync.SyncSettings.launchNote`、`sync.SyncDiagnostics`：只负责「发起一次」与「记一行诊断」，决策在同步层。
-- `MainActivity` → `EditorSettings`（读配色）、`WidgetSettings.fontSp`（字号）、`NotificationPermissionPrompt`、`TextWidgetProvider.updateWidgets`。
+- `MainActivity` → `EditorSettings`（读配色与字号）、`NotificationPermissionPrompt`、`TextWidgetProvider.updateWidgets`。
 - `UndoHistory` 是纯文本差分模型，只依赖 `android.text`（`Editable` / `TextWatcher`）；`UndoHistoryViewModel` 只依赖 `ViewModel`。
-- 反向：`EditorSettings` 被设置页写入、编辑页读取（同进程 `hello_prefs`）；`WidgetSettings` 的字号由设置页写入，编辑页只读。
+- 反向：`EditorSettings` 被设置页写入、编辑页读取（同进程 `hello_prefs`）；`WidgetSettings` 的字号只服务小组件，编辑页不再读取。
 - 资源：`activity_main.xml`、`res/menu/main_menu.xml`、`@dimen/top_bar_height`（56dp）、`@color/top_bar_default`（浅色白 / 深色黑，仅首帧兜底）、`values*/strings.xml` 的 `editor_*`（hint / 上限 / 读失败等）/ `save_failed` / `content_corrupted_rebuilt` / `sync_upload_not_ready` 等；布局里的 `textSize="16sp"` 也只是首帧兜底。
 
 ## 不变量与坑
@@ -74,7 +74,8 @@
 - **占位条高度幂等**：`applyStatusBarStrip` 只在高度变化时写 `layoutParams`；键盘/旋转会反复分发 insets，逐次写会白掉一帧。
 - **顶栏与编辑区同色**：底色取当前模式的 `EditorSettings.bg`，透明时改取 `android.R.attr.colorBackground`；标题色与 4 个图标 tint 取 `EditorSettings.textColor`；状态栏图标明暗由底色亮度决定（`isAppearanceLightStatusBars`），不跟主题走——「无背景 + 自定义深色配色」时二者可能不一致。
 - **标题不在布局里**：Toolbar 标题由 AppCompat 的 `setWindowTitle` 从 Activity 的 `android:label` 写入，`activity_main.xml` 里没有标题文本。
-- **字号与配色每次回前台重设**：`applyEditorAppearance` 用 `WidgetSettings.fontSp` 以 sp 设字号（跟随系统字体缩放），同时设文字色、`editor_scroll` 背景（透明则透出窗口底色）、hint 色（文字色 + alpha 128）。
+- **字号与配色每次回前台重设**：`applyEditorAppearance` 用 `EditorSettings.fontSp` 以 sp 设字号（跟随系统字体缩放），同时设文字色、`editor_scroll` 背景（alpha=0 时透出窗口底色；半透明时直接铺 ARGB）、hint 色（文字色 + alpha 128）。
+- **编辑器字号与小组件字号独立（v8.8.0）**：编辑器新键缺失时会回退到旧共享值，保证升级平滑；不要改回直接读 `WidgetSettings.fontSp`。
 - **insets 只消费一次**：根布局监听器最后返回 `WindowInsetsCompat.CONSUMED`，子 View 不再收到 insets；新控件需要 insets 必须在这里一并处理。
 - **IME**：根布局底部 padding 取 `max(bars.bottom, ime.bottom)`；键盘可见且编辑器已启用但无焦点时，`keepEditorFocusedWhileImeVisible` 把焦点拉回；`requestImeShow` 用 `WindowInsetsControllerCompat.show(ime())` 而非 `showSoftInput`，且只在「解禁 + 聚焦」之后调用。
 - **保存失败不关窗、不重建、不进设置页**：返回键失败留在编辑页并复位 `exitingByBack`；深色模式保存失败取消 `recreate()`；打开设置/同步页先 `saveContent`，失败时复位 `savedOnLeave` / `openingSettings` 并留在编辑页。
@@ -86,6 +87,7 @@
 ## 已知问题 / 待验证
 
 - 注释已修正：`MainActivityUndoRecreateRaceTest` 的 KDoc 现指向 `attachUndoListenerIfReady` 与 `postCreateDone` / `contentLoaded`；`editorTouched` 的 KDoc 现写明「文本发生过变更」，不再声称只代表用户手动输入。
+- 待验证：设置页的编辑器字号选中 10sp / 34sp 后回到编辑页，实际字号是否与选择一致（JVM 已锁 `setTextSize`，像素观感仍需真机）。
 - 待验证：输入法是否真的在屏幕上展开。验法：`MainActivityEntryInstrumentedTest` 在模拟器上读 `WindowInsetsCompat.Type.ime()` 可见性；JVM 侧只有 `imeRequestCount`（请求次数与时序）。真机效果仍需用户验收。
 - 待验证：顶栏标题与 4 个图标是否真的画进像素。验法：同一仪器化用例把 Toolbar 画进 Bitmap 数对比像素；`MainActivityTopBarTest` 只覆盖颜色来源与菜单路由。
 - 边界（KDoc 明写）：撤回历史不持久化，进程被回收后撤回下界变成磁盘上的当前内容。

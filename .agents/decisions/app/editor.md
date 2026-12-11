@@ -1,7 +1,7 @@
 # app/editor Decisions
 
 > 快照，真相源是 git 历史与 `CHANGELOG.md`。新决策追加，不改写历史。
-> Last distilled: 2026-12-05 (HEAD = fb91ff3)
+> Last distilled: 2026-12-11 (HEAD = 83241ca, v8.8.0)
 
 ## 约束索引
 
@@ -14,6 +14,7 @@
 - **D7** — 读盘未完成且用户未输入时，拒绝任何保存（含「立即上传」）（v8.5.3 / `b22074f`）
 - **D8** — 撤回监听器必须在系统恢复完成后再挂载，避免恢复文本被记成一次编辑（v8.5.2 / `8028604`）
 - **D9** — 删除全部「已保存」toast，只有写盘失败才提示（v7.7.0 / `8057d10`）
+- **D12** — 编辑器字号独立于小组件字号；新键缺失时回退旧共享值（v8.8.0）
 
 ## 详细
 
@@ -127,3 +128,14 @@
 - **Tradeoffs**：用户按 Home 后不会立即知道这次写盘失败；内容仍在内存/编辑器中，回到应用后可再次保存。
 - **Watch out**：不要改成 `isFinishing` 判断（STOPPED 但未 finishing 仍会弹）；不要删掉前台失败提示。
 - **Source**：2026-12-06 审计 C-02 残余、`MainActivity.saveContent`、`MainActivityWriteFailureTest.writeFailure_afterTheAppGoesToBackground_doesNotShowABackgroundToast`
+
+
+### D12: 编辑器字号独立
+
+- **What**：`EditorSettings` 新增 `KEY_FONT_SIZE`，`fontSp()` 优先读新键；新键缺失时回退 `WidgetSettings.fontSp()`。`MainActivity.applyEditorAppearance()` 改读 `EditorSettings.fontSp`。
+- **Why**：用户要求小组件字号与编辑器文字大小分开设置；旧版本两者共用一个 `widget_font_size`，升级时若直接读新默认值，老用户的编辑器字号会突然回到 14sp。
+- **Alternatives**：直接读新键默认值（升级丢设置）；继续共用（违背需求）；一次性写迁移 `commit()`（在 `fontSp()` 读路径里写盘，可能触发 IO 与竞态）。
+- **Chosen**：读时回退，不写盘；设置页保存时把当前值写入新键，之后独立。
+- **Tradeoffs**：升级后如果用户从未打开设置页，编辑器字号会跟随小组件字号变化（仍是旧版共享语义）；打开并保存设置后彻底独立。
+- **Watch out**：不要改回 `WidgetSettings.fontSp`；新键缺失的回退只用于迁移，不能变成长期双读。
+- **Source**：v8.8.0 `83241ca`、`EditorSettings.kt`、`MainActivity.applyEditorAppearance`
