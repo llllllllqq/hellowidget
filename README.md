@@ -34,7 +34,7 @@
 - API 31+ 改用 `RemoteCollectionItems` 直接携带单条列表项，绕开 Android 17 旧 Intent 适配器转换时自绑定 `RemoteViewsService` 的超时/空集合链路；API 24–30 保留旧服务路径。
 - `WidgetUpdateReceiver` 新增 `BOOT_COMPLETED` 补刷（`RECEIVE_BOOT_COMPLETED` 已在 v7.9 声明，不新增权限）。
 - 两条路径共用 `loadWidgetDisplayText` / `buildWidgetItemViews`，v8.6.1 的 px 字号换算仍未改。
-- JVM **227** 条；API 35/36 仪器化各 **21** 条；qa run [49934503988](https://github.com/llllllllqq/hellowidget/actions/runs/49934503988)。
+- JVM **227** 条；API 35/36 仪器化各 **21** 条；qa run [49935349174](https://github.com/llllllllqq/hellowidget/actions/runs/49935349174)。
 
 最近三版：
 
