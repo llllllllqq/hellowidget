@@ -1,7 +1,7 @@
 # app/widget Decisions
 
 > 快照，真相源是 git 历史与 `CHANGELOG.md`。新决策追加，不改写历史。
-> Last distilled: 2026-12-11 (HEAD = 83241ca, v8.8.0)
+> Last distilled: 2026-12-17 (HEAD = c263410, v8.8.1)
 
 ## 约束索引
 
@@ -12,6 +12,7 @@
 - **D5** — 读盘失败显示「内容读取失败」，不显示空白（v8.4.0）
 - **D6** — 整段内容作为单条列表项渲染，靠 `ListView` 原生滚动（v3.0）
 - **D7** — 背景存完整 ARGB；小组件字号与编辑器字号独立（v8.8.0）
+- **D8** — API 31+ 用 `RemoteCollectionItems` 直接携带列表项；增加 `BOOT_COMPLETED` 补刷（v8.8.1）
 
 ## 详细
 
@@ -85,3 +86,14 @@
 - **Tradeoffs**：旧背景透明度只能迁移成近似 ARGB（50% → 127/255）；降级回旧版本时旧键不会跟随新值（刻意不双写）；两组字号需要分别设置。
 - **Watch out**：`TextWidgetService` 的 px 换算路径不变；`WidgetBehaviourTest.factory_appliesConfiguredFontSizeAsExactPixels` 仍是 v8.6.1 的回归锚点；`effectiveBgColor` 的 alpha=0 判定不要改成 RGB 相等比较。
 - **Source**：v8.8.0 `83241ca`、`WidgetSettings.kt`、`TextWidgetService.kt`
+
+
+### D8: API 31+ 直接集合项 + 开机解锁补刷
+
+- **What**：`TextWidgetProvider.buildWidgetViews` 在 API 31+ 用 `setRemoteAdapter(widget_list, RemoteCollectionItems)` 直接携带唯一一条列表项；API 24–30 仍用 `setRemoteAdapter(int, Intent)` + `TextWidgetService`。`updateWidgets` 在 API 31+ 只读一次内容、不再调用 `notifyAppWidgetViewDataChanged`；`WidgetUpdateReceiver` 新增 `BOOT_COMPLETED`，解锁后再刷新一次。
+- **Why**：Android 17 的 `AppWidgetManager.tryAdapterConversion()` 会在 `remote_adapter_conversion` 开启时，把旧 Intent 适配器在 `updateAppWidget` 阶段转换成 `RemoteCollectionItems`；转换由应用进程自绑定 `RemoteViewsService`，连接/取数最多等 20 秒，超时与异常路径可能提交空集合且不回退旧 RemoteViews。重启解锁后的系统繁忙期容易命中，桌面就只剩透明初始布局；打开应用后重新保存/更新时系统已空闲，才恢复。官方 Collection widgets 文档也推荐小集合直接用 `RemoteCollectionItems`，并已弃用旧 Intent 适配器与 `notifyAppWidgetViewDataChanged`。
+- **Alternatives**：只加 `BOOT_COMPLETED`（仍走旧适配器转换，可能再次超时）；只改 `initialLayout`（掩盖问题、仍无内容）；继续用 `notifyAppWidgetViewDataChanged`（API 35 已弃用，Android 17 转换路径同样依赖服务绑定）；改用 Glance / 新依赖（超范围）；加轮询（费电且不解决问题）。
+- **Chosen**：API 31+ 直接把单条列表项放进 RemoteViews；保留旧服务路径兼容 API 24–30；`loadWidgetDisplayText` / `buildWidgetItemViews` 共用内容三态与 px 字号换算；`BOOT_COMPLETED` 作为 OEM 时序差异的补刷，不依赖系统 `handleUserUnlocked` 的更新广播。
+- **Tradeoffs**：API 31+ 每次 `updateWidgets` 会同步读一次 DataStore（仅 10k 上限的正文，非轮询）；不再调用已弃用的 `notifyAppWidgetViewDataChanged`；旧系统仍依赖服务绑定；开机补刷的到达时机由系统决定，且部分 OEM 可能需要「自启动」权限（用户已授予）；无法在 CI 复现真实重启，只能钉组装结果与 Manifest。
+- **Watch out**：`buildWidgetItemViews` 是 px 字号换算的唯一实现，不能只在 provider 或 factory 的一侧保留；API 31+ 分支不能重新调用 `setRemoteAdapter(int, Intent)`；`BOOT_COMPLETED` 必须在用户解锁后才会送达本应用（非 directBootAware），不要改成 `LOCKED_BOOT_COMPLETED`；不新增权限（`RECEIVE_BOOT_COMPLETED` 已在 v7.9 声明）。
+- **Source**：v8.8.1 `5019fa0` / `c263410`、`TextWidgetProvider.kt`、`TextWidgetService.kt`、`WidgetUpdateReceiver.kt`、Android 17 `AppWidgetManager.tryAdapterConversion` 与 `AppWidgetServiceImpl.handleUserUnlocked` 源码

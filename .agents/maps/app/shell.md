@@ -1,7 +1,7 @@
 # app/shell Map
 
 > 静态现状快照，不是决策历史。决策见 `.agents/decisions/app/shell.md`。
-> Maintained: 2026-12-11（未全量复核：新增 Material 3 按钮样式与取色器所需颜色/图标）
+> Maintained: 2026-12-17（未全量复核：WidgetUpdateReceiver 新增 BOOT_COMPLETED，v8.8.1）
 
 ## 职责
 
@@ -21,7 +21,7 @@
 
 - 系统启动：`Application.onCreate()` → DataStore 初始化。
 - 编辑页 / 设置页 / 同步页 / 关于页：全部 `exported="false"`，只由应用内显式 `Intent` 打开。
-- 桌面小组件：`TextWidgetProvider` 由系统 AppWidget 框架绑定；`TextWidgetService` 为绑定式集合服务。
+- 桌面小组件：`TextWidgetProvider` 由系统 AppWidget 框架绑定；API 31+ 直接集合项，`TextWidgetService` 只在 API 24–30 作为绑定式集合服务使用；`WidgetUpdateReceiver` 监听 `MY_PACKAGE_REPLACED` 与 `BOOT_COMPLETED`。
 - 备份：`backup_rules.xml` / `data_extraction_rules.xml` 显式 include `hello_prefs` 与正文文件；改规则必须同步 UI/README/CHANGELOG。
 
 ## 数据流 / 生命周期
@@ -38,7 +38,7 @@
 ## 不变量与坑
 
 - **新增组件默认 `exported="false"`**；需要跨进程暴露时必须配签名级权限。
-- **权限最小化**：现有 `INTERNET` 仅用于 WebDAV；新增权限前必须有证据并征得用户同意。
+- **权限最小化**：现有 `INTERNET` 仅用于 WebDAV；`RECEIVE_BOOT_COMPLETED` 因 v7.9 JobScheduler 持久化任务声明，v8.8.1 起同时供小组件开机补刷使用（未新增权限）；新增权限前必须有证据并征得用户同意。
 - **备份规则是可审计清单**：`backup_rules.xml` / `data_extraction_rules.xml` 改了就同步 UI 说明、README、CHANGELOG。
 - **双语键集合必须一一对应**（当前 139/139）；`check_knowledge.py` 会比对，不写死条目数。
 - `AppPreferences` 不得反向依赖任何 Activity；旧 `MainActivity.Companion.prefs` 已移除。
