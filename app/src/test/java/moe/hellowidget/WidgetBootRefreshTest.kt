@@ -3,7 +3,10 @@ package moe.hellowidget
 import android.content.Intent
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
 import org.w3c.dom.Element
 import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
@@ -15,6 +18,8 @@ import javax.xml.parsers.DocumentBuilderFactory
  * 除了 API 31+ 改成直接集合项外，还保留 BOOT_COMPLETED 补刷作为第二道保险。
  * 这个测试只钉声明（CI 无法模拟真实重启与桌面绑定），真机时序需用户验收。
  */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
 class WidgetBootRefreshTest {
 
     @Test

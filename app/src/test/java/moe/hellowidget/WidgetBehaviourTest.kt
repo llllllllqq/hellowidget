@@ -1,6 +1,7 @@
 package moe.hellowidget
 
 import android.app.Application
+import android.appwidget.AppWidgetHostView
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
@@ -221,7 +222,9 @@ class WidgetBehaviourTest {
         assertTrue("前置条件：写入内容", runBlocking { ContentStore.write("重启后仍显示") })
         app.prefs.edit().putFloat(WidgetSettings.KEY_FONT_SIZE, 17f).commit()
 
-        val root = TextWidgetProvider.buildWidgetViews(app, appWidgetId = 12).apply(app, null)
+        // RemoteViews 的集合适配器动作只对 AppWidgetHostView 生效（真实桌面就是这种父容器）。
+        val hostView = AppWidgetHostView(app)
+        val root = TextWidgetProvider.buildWidgetViews(app, appWidgetId = 12).apply(app, hostView)
         val list = root.findViewById<ListView>(R.id.widget_list)
         val adapter = list.adapter
         assertNotNull("API 31+ 的列表必须直接带上集合项", adapter)
