@@ -214,6 +214,35 @@ class WidgetBehaviourTest {
     }
 
     @Test
+    fun provider_sdk31_embedsSavedContentDirectly_withoutRemoteViewsService() {
+        // v8.8.1：Android 17 会把旧 Intent 适配器在更新时自绑定 RemoteViewsService；
+        // 重启解锁期绑定超时就会提交空集合。API 31+ 改为直接携带 RemoteCollectionItems，
+        // 这里验证列表已经包含内容，不依赖任何服务绑定。
+        assertTrue("前置条件：写入内容", runBlocking { ContentStore.write("重启后仍显示") })
+        app.prefs.edit().putFloat(WidgetSettings.KEY_FONT_SIZE, 17f).commit()
+
+        val root = TextWidgetProvider.buildWidgetViews(app, appWidgetId = 12).apply(app, null)
+        val list = root.findViewById<ListView>(R.id.widget_list)
+        val adapter = list.adapter
+        assertNotNull("API 31+ 的列表必须直接带上集合项", adapter)
+        assertEquals("整段内容仍作为单条列表项", 1, adapter!!.count)
+
+        val item = adapter.getView(0, null, list) as TextView
+        assertEquals("重启后仍显示", item.text.toString())
+        val expectedPx = TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_SP,
+            17f,
+            app.resources.displayMetrics
+        )
+        assertEquals(
+            "直接集合项仍必须按应用进程算出的 px 下发（v8.6.1 的回归锚点）",
+            expectedPx,
+            item.textSize,
+            0.01f
+        )
+    }
+
+    @Test
     fun provider_usesArgbBackground_includingAlpha() {
         val argb = Color.argb(128, 0x12, 0x34, 0x56)
         app.prefs.edit()

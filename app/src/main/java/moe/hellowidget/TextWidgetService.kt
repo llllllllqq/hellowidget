@@ -53,10 +53,7 @@ class TextWidgetService : RemoteViewsService() {
          * `notifyAppWidgetViewDataChanged`）再重试。
          */
         private fun reload() {
-            content = when (val read = runBlocking { ContentStore.readResult() }) {
-                is ContentRead.Success -> read.text.ifBlank { context.getString(R.string.widget_empty_hint) }
-                is ContentRead.Failed -> context.getString(R.string.widget_read_failed)
-            }
+            content = loadWidgetDisplayText(context)
         }
 
         override fun onDestroy() {
@@ -65,32 +62,8 @@ class TextWidgetService : RemoteViewsService() {
 
         override fun getCount(): Int = 1
 
-        override fun getViewAt(position: Int): RemoteViews {
-            val item = RemoteViews(context.packageName, R.layout.widget_list_item)
-            item.setTextViewText(R.id.widget_item_text, content)
-
-            // v8.6.1：先在本应用进程按 sp 算成 px，再以 COMPLEX_UNIT_PX 下发。
-            //
-            // 不能把 sp 直接交给桌面：RemoteViews 的 setFloat("setTextSize") 会在**桌面进程**
-            // 里按桌面的 scaledDensity/density 解释，桌面与应用的字体缩放/密度不一致时，
-            // 同一个“17sp”会显示成不同大小（常见于 HyperOS 等自有桌面）。
-            // 用应用自己的 displayMetrics 算好 px 后，小组件拿到的是确定的物理像素。
-            val fontPx = TypedValue.applyDimension(
-                TypedValue.COMPLEX_UNIT_SP,
-                WidgetSettings.fontSp(context),
-                context.resources.displayMetrics
-            )
-            item.setTextViewTextSize(
-                R.id.widget_item_text,
-                TypedValue.COMPLEX_UNIT_PX,
-                fontPx
-            )
-            item.setInt(R.id.widget_item_text, "setTextColor", WidgetSettings.textColor(context))
-
-            // 点击 → 通过列表模板打开主界面
-            item.setOnClickFillInIntent(R.id.widget_item_text, Intent())
-            return item
-        }
+        override fun getViewAt(position: Int): RemoteViews =
+            buildWidgetItemViews(context, content)
 
         override fun getLoadingView(): RemoteViews? = null
 
@@ -100,4 +73,51 @@ class TextWidgetService : RemoteViewsService() {
 
         override fun getItemId(position: Int): Long = position.toLong()
     }
+}
+
+
+/**
+ * 读取小组件要显示的文字：成功 → 原文（空内容显示「点此编辑」），读失败 → 明确错误文案。
+ *
+ * 这个 helper 同时服务 API 24–30 的 [TextWidgetService] 与 API 31+ 的直接集合项；
+ * 两套路径必须显示完全相同的文案，否则同一份数据会在不同 Android 版本上表现不一致。
+ */
+internal fun loadWidgetDisplayText(context: Context): String =
+    when (val read = runBlocking { ContentStore.readResult() }) {
+        is ContentRead.Success -> read.text.ifBlank { context.getString(R.string.widget_empty_hint) }
+        is ContentRead.Failed -> context.getString(R.string.widget_read_failed)
+    }
+
+/**
+ * 组装单条列表项（小组件正文）。
+ *
+ * v8.6.1：先在本应用进程按 sp 算成 px，再以 COMPLEX_UNIT_PX 下发。
+ *
+ * 不能把 sp 直接交给桌面：RemoteViews 的 setFloat("setTextSize") 会在**桌面进程**
+ * 里按桌面的 scaledDensity/density 解释，桌面与应用的字体缩放/密度不一致时，
+ * 同一个“17sp”会显示成不同大小（常见于 HyperOS 等自有桌面）。
+ * 用应用自己的 displayMetrics 算好 px 后，小组件拿到的是确定的物理像素。
+ *
+ * 这段 px 换算同时被 API 24–30 的工厂与 API 31+ 的直接集合项复用，不能只在其中
+ * 一条路径上保留 —— 否则升级 Android 版本会重新引入 v8.6.1 的字号 bug。
+ */
+internal fun buildWidgetItemViews(context: Context, content: String): RemoteViews {
+    val item = RemoteViews(context.packageName, R.layout.widget_list_item)
+    item.setTextViewText(R.id.widget_item_text, content)
+
+    val fontPx = TypedValue.applyDimension(
+        TypedValue.COMPLEX_UNIT_SP,
+        WidgetSettings.fontSp(context),
+        context.resources.displayMetrics
+    )
+    item.setTextViewTextSize(
+        R.id.widget_item_text,
+        TypedValue.COMPLEX_UNIT_PX,
+        fontPx
+    )
+    item.setInt(R.id.widget_item_text, "setTextColor", WidgetSettings.textColor(context))
+
+    // 点击 → 通过列表模板打开主界面
+    item.setOnClickFillInIntent(R.id.widget_item_text, Intent())
+    return item
 }

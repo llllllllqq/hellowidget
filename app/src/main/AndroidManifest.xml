@@ -9,8 +9,9 @@
         API 29~33 用 `dataSync`，两种类型都在下面的 <service> 里声明，
         所以 dataSync 的专属权限也一并保留（normal 级，安装即授予）。
         POST_NOTIFICATIONS：Android 13+ 显示进度条需要（用户拒绝时同步照跑，只是没有通知栏反馈）。
-        RECEIVE_BOOT_COMPLETED：v7.9 起的系统重试任务用 setPersisted(true)，这是它的前置权限
-        （只声明权限，不注册任何开机广播接收器 —— 我们不需要在开机时做任何事）。
+        RECEIVE_BOOT_COMPLETED：v7.9 起的系统重试任务用 setPersisted(true)，这是它的前置权限；
+        v8.8.1 起 WidgetUpdateReceiver 也监听 BOOT_COMPLETED，在解锁后补刷一次小组件
+        （兜住 Android 17 / HyperOS 4 重启后只显示透明初始布局的时序问题）。
         ACCESS_NETWORK_STATE：v7.9 起系统重试任务带「有网络才执行」的约束，而
         JobSchedulerService.enforceValidJobRequest 明确要求：带 connectivity 约束的任务，
         调用方必须持有该权限，否则 schedule() 直接抛 SecurityException
@@ -129,12 +130,17 @@
             （系统不受 exported 限制），但第三方应用无法伪造该广播。
             与 Android Studio 官方 App Widget 模板一致。
         -->
-        <!-- v8.6.1：包更新后主动刷新小组件，避免桌面继续显示旧 RemoteViews/默认字号。 -->
+        <!--
+            v8.6.1：包更新后主动刷新小组件，避免桌面继续显示旧 RemoteViews/默认字号。
+            v8.8.1：解锁完成（BOOT_COMPLETED）后再补刷一次；本应用不是 directBootAware，
+            BOOT_COMPLETED 在用户解锁之后才到达，此时 DataStore 与 prefs 可读。
+        -->
         <receiver
             android:name=".WidgetUpdateReceiver"
             android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>
         </receiver>
 
