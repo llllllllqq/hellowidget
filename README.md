@@ -34,7 +34,7 @@
 - 日志显示解锁窗口内有 `User 0 must be unlocked for widgets to be available`；`updateWidgets` 现在先检查 `UserManager.isUserUnlocked`，未解锁不调用 `AppWidgetManager`。
 - 新增 `WidgetRefreshJobService`：在 `BOOT_COMPLETED` / 系统 `APPWIDGET_UPDATE` 后 8 秒再补刷一次（固定 id、一次性、无网络约束、无新权限）。
 - 8.8.1 的 API 31+ 直接 `RemoteCollectionItems`、API 24–30 旧服务路径与 v8.6.1 px 字号换算全部保留。
-- JVM **228** 条；API 35/36 仪器化各 **21** 条；qa run [49942990653](https://github.com/llllllllqq/hellowidget/actions/runs/49942990653)。
+- JVM **228** 条；API 35/36 仪器化各 **21** 条；qa run [49943803240](https://github.com/llllllllqq/hellowidget/actions/runs/49943803240)。
 
 最近三版：
 
