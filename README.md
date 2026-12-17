@@ -47,15 +47,15 @@
 
 ## 云编译（GitHub Actions）
 
-push `main` / `qa/**`、PR 或手动触发，触发以下 job（`quality`、`build`、`instrumented` 并行；`release-smoke` 依赖 `build`；`release` 依赖前四个，仅 `main`）：
+push `main` / `qa/**`、PR 或手动触发，触发以下 job（`quality`、`build`、`instrumented` 并行；`release-smoke` 依赖 `build`；`release` 依赖前四个，仅 `main` 且改动含非文档 / CI 文件时才会运行）：
 
 1. `quality`：Lint + JVM 单测（Robolectric）+ 结构/双语键/路径/提交自检
 2. `build`：debug/release APK + 关于页 assets / Manifest 门禁
 3. `instrumented`：API 36 模拟器（含 WebDAV 端到端）
 4. `release-smoke`：把 release 包装进 API 36 模拟器启动一次
-5. `release`：仅 `main`，自动发 GitHub Release（tag = `v<versionName>`）
+5. `release`：仅 `main` 且改动含非文档 / CI 文件时，自动发 GitHub Release（tag = `v<versionName>`）
 
-`qa/**` 只验证不发版；PR 无 secrets 时产出未签名包但流程不失败。签名 secrets 与发版细节见 [`.agents/maps/build.md`](.agents/maps/build.md)。
+`qa/**` 只验证不发版；纯文档 / `.github` 改动即使推到 `main` 也不发版，但 `quality`/`build`/`instrumented`/`release-smoke` 照常跑。PR 无 secrets 时产出未签名包但流程不失败。签名 secrets 与发版细节见 [`.agents/maps/build.md`](.agents/maps/build.md)。
 
 最新版：<https://github.com/llllllllqq/hellowidget/releases/latest>
 

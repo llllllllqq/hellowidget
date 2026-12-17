@@ -1,7 +1,7 @@
 # build Decisions
 
 > 快照，真相源是 git 历史与 `CHANGELOG.md`。新决策追加，不改写历史。
-> Last distilled: 2026-12-17 (v8.8.3)
+> Last distilled: 2026-12-17 (v8.8.5 之后)
 
 ## 约束索引
 
@@ -17,6 +17,7 @@
 - **D10** — 知识层/提交自检接进 CI：`check_knowledge.py` + `check_commits.py`；`.gitignore` 只锚定根构建目录（2026-12-05）
 - **D11** — 发布门禁补齐：API 36 release 冒烟、versionCode/tag 单调性、证书变量、aapt2 版本排序（2026-12-06）
 - **D12** — CI 模拟器矩阵收缩为仅 API 36（instrumented 与 release-smoke）；替代 D3/D7/D11 中 API 35/36 双档的部分（v8.8.3）
+- **D13** — 纯文档 / CI 配置 push 只跳过 release，quality/build/instrumented/release-smoke 照常；门槛由 quality 的 `publish_release` 输出提供（2026-12-17）
 
 ## 详细
 
@@ -142,3 +143,14 @@
 - **Tradeoffs**：不再自动验证 Android 15（API 35）设备上的真实 IME/顶栏/WebDAV 行为；`sdk 34` Robolectric 仍覆盖未强制边到边分支，API 36 覆盖强制边到边与 API 36 行为变更；墙钟收益有限（约 13–20 秒），主要收益是 runner 时间。
 - **Watch out**：不要为了省时间删除 API 36 腿或 `release-smoke`；改动模拟器矩阵时同步更新 `AGENTS.md`、README 与 build/qa/sync maps；`release-smoke` 仍必须在签名门禁之外独立验证 release 包启动。
 - **Source**：v8.8.3 用户要求、`.github/workflows/build.yml`、run 49945286007 与 qa run 50028722638 的 job 时间
+
+### D13: 纯文档 / CI 配置 push 跳过 release，校验照常
+
+- **What**：`quality` 在 main push 上用 `git diff event.before..HEAD` 判断：改动全在 `*.md`、`LICENSE`、`docs/`、`.agents/`、`.github/` 时输出 `publish_release=false`，否则 `true`；`release` 的 `if` 增加 `needs.quality.outputs.publish_release == 'true'`。前四个校验 job 不变。
+- **Why**：2026-12-17 用户要求「推送 AGENTS.md、CHANGELOG.md 等代码无关内容时不触发 release，但校验必要」；旧行为在 main 上任何 push 都尝试发版，docs-only 会撞已有 tag。用户拒绝 workflow 级 `paths-ignore`（会连 knowledge/commit 自检一起跳过）。
+- **Alternatives**：workflow 级 `paths-ignore`（校验也消失）；只按版本号变化发布（改变现有 main push 语义，影响 D6 的同版本重跑/重发）；拆两个 workflow（依赖复杂）。
+- **Chosen**：在已有全历史 checkout 的 `quality` 做路径门控，输出给 `release`；所有校验 job 保留。
+- **SUPERSEDES**：D6 中「默认不要在 main 上推 docs-only……」的 Watch out；「只在 main 发布、tag 由版本号派生」不变。
+- **Tradeoffs**：纯文档 / `.github` push 仍跑 build、instrumented、release-smoke（用户要求校验不能少）；README/LICENSE/PRIVACY/THIRD_PARTY_NOTICES 虽进关于页资产，单独改动不算发布，带版本号时一起发布；新增非发布目录需维护白名单。
+- **Watch out**：`event.before` 全零或对象不可得时保守发布；不要改成 workflow 级 `paths-ignore`；`publish_release` 是字符串，按 `'true'` 比较。
+- **Source**：2026-12-17 用户要求、`.github/workflows/build.yml`、`.github/scripts/check_release_version.py`、D6
