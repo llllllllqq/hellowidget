@@ -37,7 +37,7 @@
 | 网络 | 运行时唯一网络库 **OkHttp 5.4.0**，全部在 `app/src/main/java/moe/hellowidget/sync/` |
 | 存储 | 正文：DataStore（`filesDir/user_content.dat`）+ CRC32；配置：`hello_prefs`（SharedPreferences） |
 | 版本号 | **唯一来源** `gradle.properties` 的 `hellowidget.versionName` / `hellowidget.versionCode` |
-| 发版 | push `main` → GitHub Actions 全量校验；仅非纯文档 / CI 配置的 push 才发布 GitHub Release（tag 由 versionName 派生） |
+| 发版 | push `main` → 纯文档 push 只跑 `quality`，其余跑全量校验；仅改动含非文档、非 `.github/` 文件才发布 GitHub Release（tag 由 versionName 派生） |
 | 许可证 | **MIT**。设计上参考过 GPL-3.0 项目（Fossify Notes），但**不得复制其代码/资源/文案** |
 | 唯一测试者 | 用户本人。CI 能覆盖的在 CI 验，覆盖不了的要明确写「需真机验收」 |
 
@@ -79,10 +79,12 @@
 
 ## 4. CI 工作流
 
+`changes` job 在所有事件运行并判断改动类型；下表列其余 job。
+
 | 分支 | 行为 |
 |---|---|
-| push `qa/**` | `quality` + `build` + `instrumented`(API 36) + `release-smoke`(API 36)，**不发版** |
-| push `main` | 上面全部；仅改动含非文档 / CI 文件时才追加 `release`（tag = `v<versionName>`） |
+| push `qa/**` | 纯文档：只跑 `quality`；其余：`quality` + `build` + `instrumented`(API 36) + `release-smoke`(API 36)，**不发版** |
+| push `main` | 纯文档：只跑 `quality`；其余：上面全部校验；仅改动含非文档、非 `.github/` 文件时才追加 `release`（tag = `v<versionName>`） |
 | PR / `workflow_dispatch` | 跑 `quality` + `build` + `instrumented` + `release-smoke`；`release` 不跑（fork 无 secrets 时 release 包未签名，流程不失败） |
 
 日常循环：
@@ -99,7 +101,7 @@ gh run list --branch qa/<...> --limit 5
 - `quality` 还会跑 `tools/check_knowledge.py`（结构/链接/地图预算/双语键集合/源码路径覆盖）与 `tools/check_commits.py`（新提交决策块）；结构或提交不合规会直接红。
 - **失败时**读 job 日志定位根因；只取失败附近的片段，不要把整份日志或无关 job 的输出拉进上下文；区分产品缺陷与测试写错；修因，不删断言、不放宽 CI。
 - **等 CI 用长等待，不要按分钟轮询**：每个模型步都会重带完整上下文，反复 `sleep 55; gh run view` 是纯烧上下文。优先 `gh run watch <run-id> --exit-status --compact` 一次等到终态；若超过命令超时，就放后台并用长超时 `job_output(wait=true)` 等待。终态后再用**一次**批量命令取 jobs、测试统计、Release 与 APK 证据。
-- **发布门控**：`release` 只在 `main` push 且本次改动含非文档 / CI 文件时运行；纯文档（含 `*.md`、`LICENSE`、`docs/`、`.agents/`）与 `.github/` 改动仍跑全部校验但不发版。门槛由 `quality` 的 `publish_release` 输出提供。
+- **变更门控**：`changes` job 在 push 上对比 `event.before..HEAD`。全部改动为 `*.md` / `LICENSE` / `docs/` / `.agents/` 时 `docs_only=true`：只跑 `quality`（+ `changes` 自身），`build` / `instrumented` / `release-smoke` / `release` 全跳过。`.github/` 不算纯文档（仍跑全套校验）但 `publish_release=false`；只有含 app / 构建输入变化才允许发布。`quality` 永远运行。
 - 流水线细节与关于页门禁见 [`.agents/maps/build.md`](.agents/maps/build.md)；发布步骤见 §5。
 
 ---
@@ -110,7 +112,7 @@ gh run list --branch qa/<...> --limit 5
 2. `CHANGELOG.md` 顶部新增条目：**起因 / 改动 / 证据 / 边界**（该文件每条版本是一整行超长文本；读写用 §10 的定点方式，不要整段打印）。
 3. `README.md` 的「当前版本」与受影响特性；相关 KDoc / XML 注释。
 4. 更新 `.agents/maps/` 与 `.agents/decisions/`（行为或取舍变了就必须动）。
-5. push `main`，等 `quality` / `build` / `instrumented`(API 36) / `release-smoke`(API 36) 全绿；非纯文档 / CI 配置 push 还要等 `release` 全绿（纯文档 / CI push 会跳过 release）。release 会先跑 `check_release_version.py`，核对 Release 与 APK（版本、签名、about assets）。
+5. push `main`：纯文档 push 只等 `quality`；其余改动等 `quality` / `build` / `instrumented`(API 36) / `release-smoke`(API 36) 全绿，且改动含非文档、非 `.github/` 文件时还要等 `release` 全绿。release 会先跑 `check_release_version.py`，核对 Release 与 APK（版本、签名、about assets）。
 6. 汇报：改了什么、没做什么、边界、需要真机验收的步骤。
 
 签名、APK 门禁与 CI 细节见 [`.agents/maps/build.md`](.agents/maps/build.md)。
