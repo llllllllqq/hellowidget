@@ -3,6 +3,7 @@ package moe.hellowidget
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.util.Log
 
 /**
  * 小组件的主动刷新入口：
@@ -21,9 +22,23 @@ import android.content.Intent
  */
 class WidgetUpdateReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
-        when (intent?.action) {
-            Intent.ACTION_MY_PACKAGE_REPLACED,
-            Intent.ACTION_BOOT_COMPLETED -> TextWidgetProvider.updateWidgets(context.applicationContext)
+        val action = intent?.action ?: return
+        if (action != Intent.ACTION_MY_PACKAGE_REPLACED && action != Intent.ACTION_BOOT_COMPLETED) {
+            return
         }
+        Log.i(TAG, "收到 $action，刷新小组件")
+        val appContext = context.applicationContext
+        try {
+            TextWidgetProvider.updateWidgets(appContext)
+        } catch (e: Exception) {
+            Log.e(TAG, "立即刷新失败，等待延迟补刷", e)
+        } finally {
+            // 解锁完成 / 包替换时桌面宿主可能还没恢复，8 秒后再补一次。
+            WidgetRefreshJobService.schedule(appContext)
+        }
+    }
+
+    private companion object {
+        const val TAG = "WidgetUpdateReceiver"
     }
 }

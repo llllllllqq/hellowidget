@@ -64,6 +64,30 @@ class WidgetBootRefreshTest {
     }
 
     @Test
+    fun widgetRefreshJobService_isDeclaredWithBindJobServicePermission() {
+        val manifest = manifestRoot()
+        val services = manifest.getElementsByTagName("service")
+        var found: Element? = null
+        for (i in 0 until services.length) {
+            val service = services.item(i) as Element
+            if (service.getAttribute("android:name") == ".WidgetRefreshJobService") {
+                found = service
+                break
+            }
+        }
+        assertTrue("Manifest 必须声明 .WidgetRefreshJobService", found != null)
+        assertTrue(
+            "延迟刷新任务必须只允许系统绑定（BIND_JOB_SERVICE）",
+            found!!.getAttribute("android:permission") ==
+                android.Manifest.permission.BIND_JOB_SERVICE
+        )
+        assertTrue(
+            "JobService 不应导出",
+            found!!.getAttribute("android:exported") == "false"
+        )
+    }
+
+    @Test
     fun receiver_handlesBootCompletedWithoutCrashing() {
         WidgetUpdateReceiver().onReceive(
             RuntimeEnvironment.getApplication(),

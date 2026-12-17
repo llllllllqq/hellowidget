@@ -32,7 +32,7 @@
 
 ### `app/widget`
 
-- **路径**：`app/src/main/java/moe/hellowidget/TextWidgetProvider.kt`、`TextWidgetService.kt`、`WidgetSettings.kt`、`WidgetUpdateReceiver.kt`、`app/src/main/res/layout/widget_*.xml`、`app/src/main/res/xml/widget_info.xml`
+- **路径**：`app/src/main/java/moe/hellowidget/TextWidgetProvider.kt`、`TextWidgetService.kt`、`WidgetSettings.kt`、`WidgetUpdateReceiver.kt`、`WidgetRefreshJobService.kt`、`app/src/main/res/layout/widget_*.xml`、`app/src/main/res/xml/widget_info.xml`
 - **职责**：桌面小组件的 AppWidgetProvider / RemoteViewsService / Factory；可滚动集合式列表；外观（字号 / 颜色 / 透明度）与尺寸契约；包更新后刷新；点击与读取失败降级。
 - **文档**：[map](maps/app/widget.md) · [decisions](decisions/app/widget.md)
 

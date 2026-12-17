@@ -8,6 +8,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.UserManager
+import android.util.Log
 import android.widget.RemoteViews
 import android.widget.RemoteViews.RemoteCollectionItems
 import androidx.annotation.RequiresApi
@@ -40,13 +42,22 @@ class TextWidgetProvider : AppWidgetProvider() {
         appWidgetManager: AppWidgetManager,
         appWidgetIds: IntArray
     ) {
-        updateWidgets(context, appWidgetIds)
+        try {
+            updateWidgets(context, appWidgetIds)
+        } catch (e: Exception) {
+            Log.e(TAG, "立即刷新小组件失败，等待延迟补刷", e)
+        } finally {
+            // 解锁/桌面恢复的窗口可能没过完；固定 id 的一次性任务在 8 秒后再补一次。
+            WidgetRefreshJobService.schedule(context)
+        }
     }
 
     // 不再重写 onAppWidgetOptionsChanged：v8.5.0 起小组件内容的高度与宿主报告尺寸无关，
     // 缩放由桌面重新布局（ListView wrap_content 自动重排），不需要我们再重建 RemoteViews。
 
     companion object {
+
+        private const val TAG = "TextWidgetProvider"
 
         /** 根容器点击（打开应用）与列表项模板点击用不同 requestCode，避免两个 PendingIntent 互相复用 */
         private const val REQUEST_OPEN_APP_ROOT = 0
@@ -61,13 +72,29 @@ class TextWidgetProvider : AppWidgetProvider() {
          * API 24–30 仍只更新 RemoteViews，然后通知框架重新读取 [TextWidgetService]。
          */
         fun updateWidgets(context: Context, appWidgetIds: IntArray? = null) {
+            // 解锁前 AppWidgetManager 会抛 "User 0 must be unlocked for widgets to be
+            // available"；此时不能硬调，排一次解锁后的延迟刷新。
+            if (!isUserUnlocked(context)) {
+                Log.i(TAG, "用户尚未解锁，跳过立即刷新并排期补刷")
+                WidgetRefreshJobService.schedule(context)
+                return
+            }
+
             val manager = AppWidgetManager.getInstance(context)
             val ids = appWidgetIds
                 ?: manager.getAppWidgetIds(
                     ComponentName(context, TextWidgetProvider::class.java)
                 )
 
-            if (ids.isEmpty()) return
+            if (ids.isEmpty()) {
+                Log.i(TAG, "没有已添加的小组件，跳过刷新")
+                return
+            }
+
+            Log.i(
+                TAG,
+                "刷新小组件：ids=${ids.size} direct=${Build.VERSION.SDK_INT >= Build.VERSION_CODES.S}"
+            )
 
             val directContent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 loadWidgetDisplayText(context)
@@ -137,6 +164,11 @@ class TextWidgetProvider : AppWidgetProvider() {
                     openAppPendingIntent(context, REQUEST_OPEN_APP_ITEM)
                 )
             }
+
+        private fun isUserUnlocked(context: Context): Boolean {
+            val userManager = context.getSystemService(UserManager::class.java) ?: return true
+            return userManager.isUserUnlocked
+        }
 
         /**
          * API 31+：把唯一一条列表项直接放进 RemoteCollectionItems。

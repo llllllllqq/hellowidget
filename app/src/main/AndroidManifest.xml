@@ -158,11 +158,21 @@
         <!--
             小组件数据服务：绑定式服务，仅当桌面渲染小组件时被临时启动，
             渲染结束后即停止，不常驻后台。
+            v8.8.1 起只在 API 24–30 使用；API 31+ 直接携带 RemoteCollectionItems。
         -->
         <service
             android:name=".TextWidgetService"
             android:exported="false"
             android:permission="android.permission.BIND_REMOTEVIEWS" />
+
+        <!--
+            v8.8.2：开机解锁/桌面恢复窗口后的一次性延迟补刷。
+            只有系统能绑定（BIND_JOB_SERVICE）；无网络约束、非常驻、无新权限。
+        -->
+        <service
+            android:name=".WidgetRefreshJobService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
     </application>
 
 </manifest>
