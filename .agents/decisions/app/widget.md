@@ -1,7 +1,7 @@
 # app/widget Decisions
 
 > 快照，真相源是 git 历史与 `CHANGELOG.md`。新决策追加，不改写历史。
-> Last distilled: 2026-12-17 (HEAD = 6c51c86, v8.8.2)
+> Last distilled: 2026-12-17 (v8.8.3)
 
 ## 约束索引
 
@@ -14,6 +14,7 @@
 - **D7** — 背景存完整 ARGB；小组件字号与编辑器字号独立（v8.8.0）
 - **D8** — API 31+ 用 `RemoteCollectionItems` 直接携带列表项；增加 `BOOT_COMPLETED` 补刷（v8.8.1）
 - **D9** — 解锁/桌面恢复窗口后用一次性延迟 Job 再补刷；未解锁时不调用 AppWidgetManager（v8.8.2）
+- **D10** — 刷新全面移出主线程：`updateWidgets` 改挂起 + IO/Mutex，广播 `goAsync`，JobService 异步 `jobFinished`（v8.8.3；替代 D8/D9 中保留同步读盘与不异步的部分）
 
 ## 详细
 
@@ -109,3 +110,15 @@
 - **Tradeoffs**：开机会多一次一次性 DataStore 读取与 RemoteViews 更新；JobScheduler 在部分 OEM 上可能延迟；没有把立即刷新改成异步协程，避免引入跨进程/协程生命周期问题。
 - **Watch out**：`WidgetRefreshJobService` 不能带网络约束、不能设周期、不能 `setPersisted(true)`（否则引入开机持久化任务语义）；`updateWidgets` 必须在 `AppWidgetManager.getInstance` 之前检查 `isUserUnlocked`；日志不能打印正文或口令；新增文件要在 `MODULES.md` 的 `app/widget` 路径里。
 - **Source**：v8.8.2 `2880f7c` / `6c51c86`、`WidgetRefreshJobService.kt`、`TextWidgetProvider.kt`、`WidgetUpdateReceiver.kt`、用户提供的 Android 17 / HyperOS 4 logcat
+
+
+### D10: 刷新移出主线程（IO + goAsync + 异步 JobService）
+
+- **What**：`loadWidgetDisplayText` 改为 `suspend`；`TextWidgetProvider.updateWidgets` 改为 `suspend` 并在 `Dispatchers.IO` + `refreshMutex` 中读盘与更新；新增返回 `Job` 的 `updateWidgetsAsync`（独立 IO 协程、内部捕获异常）。`TextWidgetProvider.onUpdate` 与 `WidgetUpdateReceiver.onReceive` 用 `goAsync()` 保活广播，等异步刷新完成后 `finish()`；`WidgetRefreshJobService.onStartJob` 异步执行并返回 `true`，完成且未被停止时 `jobFinished`，`onStopJob` 取消协程并返回 `false`（不再调用 `jobFinished`）；`MainActivity.saveContent` 在 IO 续体里启动刷新，`SettingsActivity.persist` 使用异步入口。`buildWidgetViews` 在 API 31+ 要求调用方传入 `content`，删除同步读盘 fallback。新增 Robolectric 断言：读盘线程不是调用线程。
+- **Why**：v8.8.1 把 API 31+ 改成直接集合项后，`updateWidgets` 在调用线程 `runBlocking { ContentStore.readResult() }`。调用点 `MainActivity.saveContent`（保存后的主线程）、`BroadcastReceiver.onReceive`（`WidgetUpdateReceiver`）与 `JobService.onStartJob`（`WidgetRefreshJobService`）全在主线程；正文上限 10k 字符通常只有几毫秒，但开机解锁的 IO 繁忙期（正是 v8.8.2 要修的场景）冷读可能变慢，广播还有约 10 秒时限。用户明确要求改用 `goAsync()` + 协程。官方文档也要求 `JobService` 的执行逻辑移出主线程；`goAsync()` 官方语义是允许把 IO 移出主线程、但约 10 秒广播时限不变（`kb://android/develop/background-work/background-tasks/broadcasts/index`、AOSP `BroadcastReceiver.java`、Android `JobService` 参考页）。
+- **Alternatives**：只在 `MainActivity` 用 `lifecycleScope + withContext(IO)`（广播与 JobService 仍可能在主线程读盘，且页面销毁会取消刷新）；只把读盘搬到 IO 但保留同步等待（接收器仍需阻塞到读完，JobService 仍阻塞主线程）；只保留 `runBlocking(Dispatchers.IO)` 并把调用方包进线程（广播保活与 JobService 完成语义都没解决）。
+- **Chosen**：全路径异步 + 广播 `goAsync()`；刷新用 `Mutex` 串行化；`updateWidgetsAsync` 内部捕获异常，调用方用返回的 `Job` 决定 `finish` / `jobFinished`；API 31+ 的 `buildWidgetViews` 不再自行读盘。
+- **SUPERSEDES**：D8 / D9 中「API 31+ 同步读盘」「不要改成异步协程」的局部决策；直接集合项、延迟补刷与未解锁保护本身保持不变。
+- **Tradeoffs**：异步刷新可能比同步晚几毫秒落到桌面，但保存/广播回调不再等待读盘；`goAsync()` 不延长广播约 10 秒上限（极端慢 IO 仍可能超时，延迟任务继续作为兜底）；每个异步入口创建独立 `CoroutineScope(Dispatchers.IO)`，无新依赖/权限；API 24–30 的 `RemoteViewsFactory` 仍在 binder 线程 `runBlocking` 读盘。
+- **Watch out**：不能在 `onUpdate` / `onReceive` 里再次同步调用 `updateWidgets`；调用 `PendingResult.finish()` 必须恰好一次；`WidgetRefreshJobService.onStopJob` 被系统调用后不能再调用 `jobFinished`（官方语义）；`buildWidgetViews` 的 API 31+ 分支不得恢复 `content == null` 的同步读盘 fallback；不要去掉 `refreshMutex`，否则两次快速保存可能让旧内容后写。
+- **Source**：v8.8.3 用户代码审查、`TextWidgetProvider.kt`、`TextWidgetService.kt`、`WidgetUpdateReceiver.kt`、`WidgetRefreshJobService.kt`、`MainActivity.kt`、`SettingsActivity.kt`、`WidgetBehaviourTest.kt`、`kb://android/develop/background-work/background-tasks/broadcasts/index`

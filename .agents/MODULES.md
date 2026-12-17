@@ -59,7 +59,7 @@
 ### `qa`
 
 - **路径**：`app/src/test/`、`app/src/androidTest/`
-- **职责**：JVM/Robolectric 回归；API 35/36 仪器化；WebDAV 桩服务器端到端；TLS fixtures；关于页 4 条仪器化用例；测试支撑代码。
+- **职责**：JVM/Robolectric 回归；API 36 仪器化；WebDAV 桩服务器端到端；TLS fixtures；关于页 4 条仪器化用例；测试支撑代码。
 - **文档**：[map](maps/qa.md) · 测试策略的取舍见 [build decisions](decisions/build.md)
 
 ### `docs`

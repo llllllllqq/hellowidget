@@ -1,7 +1,7 @@
 # build Decisions
 
 > 快照，真相源是 git 历史与 `CHANGELOG.md`。新决策追加，不改写历史。
-> Last distilled: 2026-12-06 (HEAD = 8f6f25a)
+> Last distilled: 2026-12-17 (v8.8.3)
 
 ## 约束索引
 
@@ -16,6 +16,7 @@
 - **D9** — README 只留用户入口 + 最近三版；AGENTS 只留硬规则，环境细节移 `docs/agent-environment.md`，模块细节留 maps（2026-12-05）
 - **D10** — 知识层/提交自检接进 CI：`check_knowledge.py` + `check_commits.py`；`.gitignore` 只锚定根构建目录（2026-12-05）
 - **D11** — 发布门禁补齐：API 36 release 冒烟、versionCode/tag 单调性、证书变量、aapt2 版本排序（2026-12-06）
+- **D12** — CI 模拟器矩阵收缩为仅 API 36（instrumented 与 release-smoke）；替代 D3/D7/D11 中 API 35/36 双档的部分（v8.8.3）
 
 ## 详细
 
@@ -129,3 +130,15 @@
 - **Tradeoffs**：CI 多一个 API 36 模拟器腿，时间与额度增加；版本门禁只在 main 的 release job 跑，qa 分支无法端到端证明；证书变量未设置时仍回退硬编码值。
 - **Watch out**：`check_release_version.py` 需要 `fetch-depth: 0`；不要删 36 腿；证书变量名是 `RELEASE_CERT_SHA256`；aapt2 排序必须按数字段，不能按字符串。
 - **Source**：2026-12-06 已知问题清单、`.github/workflows/build.yml`、`.github/scripts/check_release_version.py`、`.github/scripts/check_about_assets.py`
+
+
+### D12: CI 模拟器只保留 API 36
+
+- **What**：`instrumented` 与 `release-smoke` 的矩阵从 `[35, 36]` 收缩为 `[36]`；workflow 注释、`AGENTS.md`、`maps/build.md`、`maps/qa.md`、`maps/sync.md`、`MODULES.md` 同步改为 API 36。JVM/Robolectric 层不变（仍以 SDK 34 为主）。
+- **Why**：用户反馈 CI 耗时过长并询问能否删掉 API 35 只测 API 36。API 36 是 targetSdk 所在档，覆盖预测性返回、边到边 opt-out 禁用、IME insets 等关键行为；API 36 同样存在 targetSdk 35+ 强制边到边。API 35 档原先额外提供 Android 15 运行时信号，但 `dataSync` 的 6h 上限不适用于本应用（API 34+ 已用 `shortService`）。旧 run 49945286007 的 7 个 job 合计约 14m34s、墙钟 4m18s，其中两个 API 35 模拟器 job 合计约 5m25s；qa run 50028722638 去掉 35 后 4 个 job 合计约 9m01s、墙钟 3m46s（qa 不跑 release job）。两档原本并行，所以墙钟主要只减少最慢 job 的差值（旧 API35 236s → 新 API36 223s），但每次运行少一个约 4 分钟的模拟器 job。
+- **Alternatives**：保留双档但只在 main 跑 API 35（qa 循环仍慢、发布仍需等）；减少仪器化用例或跳过截图（丢失真实环境覆盖）；仅缓存模拟器快照/加速启动（改动更大、效果不稳定）；保留 API 35 仅作为周期性手动 workflow（维护成本高，非当前需要）。
+- **Chosen**：两处矩阵都只保留 API 36；在注释与文档中明确失去 Android 15 独立运行时信号，未来若出现只在 15 复现的问题再按证据加回。
+- **SUPERSEDES**：D3 / D7 / D11 中「instrumented / release-smoke 使用 API 35/36 双档矩阵」的部分；其余 CI 结构、门禁与 release 流程保持不变。
+- **Tradeoffs**：不再自动验证 Android 15（API 35）设备上的真实 IME/顶栏/WebDAV 行为；`sdk 34` Robolectric 仍覆盖未强制边到边分支，API 36 覆盖强制边到边与 API 36 行为变更；墙钟收益有限（约 13–20 秒），主要收益是 runner 时间。
+- **Watch out**：不要为了省时间删除 API 36 腿或 `release-smoke`；改动模拟器矩阵时同步更新 `AGENTS.md`、README 与 build/qa/sync maps；`release-smoke` 仍必须在签名门禁之外独立验证 release 包启动。
+- **Source**：v8.8.3 用户要求、`.github/workflows/build.yml`、run 49945286007 与 qa run 50028722638 的 job 时间

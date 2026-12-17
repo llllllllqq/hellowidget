@@ -2,7 +2,7 @@
 
 > 静态现状快照，不是决策历史。决策见 `.agents/decisions/build.md`。
 > Verified: 2026-12-05
-> Maintained: 2026-12-06（更新 API 36 冒烟、版本门禁与工具链修复，未全量复核）
+> Maintained: 2026-12-17（未全量复核：模拟器矩阵收缩为仅 API 36，v8.8.3）
 
 ## 职责
 
@@ -26,7 +26,7 @@
 | `check_about_assets.py` | `.github/scripts/` | 直接检查**release APK**：`AboutActivity` 必须 `exported=false` 且无 intent-filter；assets 完整性 |
 | `check_knowledge.py` | `tools/` | 结构自检：模块注册/地图/决策/技能/相对链接/地图预算/双语键集合/源码路径覆盖；有 error 退出 1 |
 | `check_commits.py` | `tools/` | 新提交自检：非 merge/非纯文档/净变更 >5 行必须有 `MODULE:` 与五段决策字段 |
-| `release_smoke.sh` | `.github/scripts/` | 把要发布的 release APK 装进模拟器（API 35/36 各一次）：安装→启动→轮询进程/前台→无 FATAL→截图 |
+| `release_smoke.sh` | `.github/scripts/` | 把要发布的 release APK 装进模拟器（API 36，各 job 一次）：安装→启动→轮询进程/前台→无 FATAL→截图 |
 | `check_release_version.py` | `.github/scripts/` | release job 前置门禁：`versionCode` 必须大于所有历史 `v*` tag；当前 tag 已存在时必须指向 HEAD |
 | `run_webdav_e2e.sh` | `.github/scripts/` | 编排两台 Python WebDAV 桩服务器 + `connectedDebugAndroidTest` + IME 开关 + 截图 |
 | `webdav_stub_server.py` | `.github/scripts/` | 零第三方依赖的 WebDAV 替身，`--nutstore` 模拟坚果云非标准 409 |
@@ -37,7 +37,7 @@
 - `push` 到 `main`、`push` 到 `qa/**`、`pull_request` → `main`、`workflow_dispatch`。
 - 并发控制：`concurrency.group = build-<workflow>-<ref>`，`cancel-in-progress: true`。
 - 权限：全局 `contents: read`；仅 `release` job 单独申请 `contents: write`。
-- Job 组成：`quality`、`build`、`instrumented`（矩阵 `[35, 36]`）、`release-smoke`（矩阵 `[35, 36]`）、`release`。
+- Job 组成：`quality`、`build`、`instrumented`（矩阵 `[36]`）、`release-smoke`（矩阵 `[36]`）、`release`。
 - 触发差异：`qa/**` 跑前四个 job 但**不发版**；`main` push 才额外跑 `release`；PR 因无 secrets 产出未签名 release 包，流程不失败。
 
 ## 数据流 / 生命周期（CI 流水线）
@@ -45,13 +45,13 @@
 ```
 quality ──┐
 build ────┼─→ (artifact: apks) ──→ release-smoke ──┐
-instrumented(35,36) ──────────────────────────────┴─→ release（仅 push main）
+instrumented(36) ─────────────────────────────────┴─→ release（仅 push main）
 ```
 
 - `quality`：解析 runner 自带 SDK（写 `local.properties` 的 `sdk.dir`）→ `./gradlew --version` → `python3 tools/check_knowledge.py` → `python3 tools/check_commits.py <base> HEAD` → `:app:lintDebug` → `:app:testDebugUnitTest`（Robolectric 运行时从 Google 的 Maven Central 镜像拉 `android-all-instrumented`，避开 `repo1.maven.org` 对 hosted runner 的 429）→ 打印 Lint 严重度/规则统计与 `tests=/skipped=/failures=/errors=` → 上传 `quality-reports`。
 - `build`：`secrets.KEYSTORE_BASE64` 解到 `$RUNNER_TEMP/hello-release.keystore`（不进工作区）→ `assembleDebug` → `assembleRelease` → `python3 .github/scripts/check_about_assets.py <release apk>` → 清理 keystore → `aapt2 dump badging` 留证 → 上传 `apks`。
-- `release-smoke`：`needs: [build]` → 下载 `apks` → 放开 `/dev/kvm` → 模拟器 **API 35 / 36** 各执行一次 `release_smoke.sh` → 上传 `release-smoke-api<API>/` 截图。
-- `instrumented`：矩阵 **API 35 / 36**，`fail-fast: false`；放开 KVM → 模拟器执行 `run_webdav_e2e.sh`；脚本内先起 8080（标准 WebDAV）与 8081（`--nutstore`）两台桩服务器，再 `settings put secure show_ime_with_hard_keyboard 1`，然后 `./gradlew :app:connectedDebugAndroidTest` 并传四个 instrumentation 参数（`webdavUrl` / `webdavControlUrl` / `webdavNutstoreUrl` / `webdavNutstoreControlUrl`，模拟器侧均为 `10.0.2.2`）；随后打印两台桩的请求日志、`adb pull` 测试自拍截图、补拍顶栏与「高刘海」截图、`uiautomator` 走查关于页截图、导出同步相关 logcat。
+- `release-smoke`：`needs: [build]` → 下载 `apks` → 放开 `/dev/kvm` → 模拟器 **API 36** 执行一次 `release_smoke.sh` → 上传 `release-smoke-api<API>/` 截图。
+- `instrumented`：矩阵 **API 36**，`fail-fast: false`；放开 KVM → 模拟器执行 `run_webdav_e2e.sh`；脚本内先起 8080（标准 WebDAV）与 8081（`--nutstore`）两台桩服务器，再 `settings put secure show_ime_with_hard_keyboard 1`，然后 `./gradlew :app:connectedDebugAndroidTest` 并传四个 instrumentation 参数（`webdavUrl` / `webdavControlUrl` / `webdavNutstoreUrl` / `webdavNutstoreControlUrl`，模拟器侧均为 `10.0.2.2`）；随后打印两台桩的请求日志、`adb pull` 测试自拍截图、补拍顶栏与「高刘海」截图、`uiautomator` 走查关于页截图、导出同步相关 logcat。
 - `release`：`if: github.event_name == 'push' && github.ref == 'refs/heads/main'`，`needs: [quality, build, instrumented, release-smoke]`（`fetch-depth: 0` 以读取历史 tag）；用 `sed` 从 `gradle.properties` 读出 `versionName`/`versionCode`，tag=`v<versionName>`，标题 `HelloWidget v<versionName>`；先跑 `python3 .github/scripts/check_release_version.py`（versionCode 递增 + tag 不被旧提交占用），再 `apksigner verify --print-certs` 校验签名并把证书 SHA-256 与 `vars.RELEASE_CERT_SHA256`（未配置时回退当前证书）比对，最后 `softprops/action-gh-release` **只上传 `dist/**/app-release.apk`**（debug 包只留在 workflow artifact `apks`，不作为发行物），`generate_release_notes` 与 `make_latest` 均开启。
 - 关于页生成链：`README.md` + `LICENSE` + `THIRD_PARTY_NOTICES.md` + `PRIVACY.md` → `GenerateAboutAssets` → `tools/md2html.py` → `build/generated/aboutAssets/<variant>/` → `mergeAssets` → APK 内 `assets/readme.html`、`assets/readme.md`。
 
@@ -76,6 +76,7 @@ instrumented(35,36) ────────────────────
 - `release` job 的版本门禁必须在发版前跑；它只读 git tag 与 `gradle.properties`，不联网。`check_about_assets.py` 的 aapt2 必须按版本号排序（`9.x` 不能排在 `36.x` 后面）。
 - `android-emulator-runner` 的 `enable-hw-keyboard: false` 是空操作；软键盘真正靠脚本里的 `show_ime_with_hard_keyboard 1`。
 - 仪器化跑的是 **debug** 包，发布的是 **release** 包（R8 + 资源收缩）；`release-smoke` 因此不可省略。
+- **模拟器只在 API 36 跑（v8.8.3）**：API 36 是 targetSdk 所在档，覆盖预测性返回、强制边到边、IME insets 等；API 35（Android 15）档已移除，代价是失去 Android 15 真机运行时的独立信号（强制边到边在 36 同样覆盖，`dataSync` 6h 上限不适用于本应用——API 34+ 已用 `shortService`）。两档原本并行，删除 35 档主要节省 runner 时间（每次少一个约 4 分钟的模拟器 job），墙钟只受最慢 job 影响。
 - `check_about_assets.py` 的阈值与 `AboutInstrumentedTest` 的断言是两套独立检查（APK 层 + 设备层），改一处要同步另一处。
 - `md2html.py` 自检失败会让 `GenerateAboutAssets` 抛 `GradleException`，即 `assembleRelease` 直接失败。
 - `check_knowledge.py` 只保证结构自洽（索引/标题/链接/预算/双语键集合/路径覆盖），不能证明地图内容正确；内容仍以代码为准。
@@ -95,5 +96,5 @@ instrumented(35,36) ────────────────────
 
 - **`check_release_version.py` 只在 main 的 release job 运行**：qa 分支不跑该 job；本地在 8.7.0/47 上可单独跑通，但「tag 冲突 / versionCode 回退在 CI 里会红」仍由 main 的 release job 证明。
 - **`GenerateAboutAssets` 的 `PYTHON` 覆盖**：CI 默认 `python3` 路径已通过（run 47595067605 的 build job）；特殊环境用 `PYTHON` 覆盖的路径未验证。
-- **`release_smoke.sh` 的进程/前台轮询**：run 47595067605 的 API 35/36 两条腿都输出「进程存活 / MainActivity 已进入前台 / 无 FATAL」；慢 runner 的极端时序仍只能靠后续运行观察。
-- **API 36 release 包**：run 47595067605 的 `release-smoke` API 35/36 均通过（该 run 的版本元数据是 8.6.3/46）；8.7.0 发版时由同一矩阵再次验证。
+- **`release_smoke.sh` 的进程/前台轮询**：run 50028722638 的 API 36 腿输出「进程存活 / MainActivity 已进入前台 / 无 FATAL」；慢 runner 的极端时序仍只能靠后续运行观察。
+- **API 36 release 包**：run 50028722638 的 `release-smoke` API 36 通过（该 qa run 的版本元数据是 8.8.2/50，因为版本号在随后 docs 提交才升到 8.8.3/51）；8.8.3 发版时由 main 的 release job 再验证一次。

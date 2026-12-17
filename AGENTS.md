@@ -81,7 +81,7 @@
 
 | 分支 | 行为 |
 |---|---|
-| push `qa/**` | `quality` + `build` + `instrumented`(API 35/36) + `release-smoke`(API 35/36)，**不发版** |
+| push `qa/**` | `quality` + `build` + `instrumented`(API 36) + `release-smoke`(API 36)，**不发版** |
 | push `main` | 上面全部 + `release`（tag = `v<versionName>`） |
 | PR / `workflow_dispatch` | 跑 `quality` + `build` + `instrumented` + `release-smoke`；`release` 不跑（fork 无 secrets 时 release 包未签名，流程不失败） |
 
@@ -108,7 +108,7 @@ gh run list --branch qa/<...> --limit 5
 2. `CHANGELOG.md` 顶部新增条目：**起因 / 改动 / 证据 / 边界**。
 3. `README.md` 的「当前版本」与受影响特性；相关 KDoc / XML 注释。
 4. 更新 `.agents/maps/` 与 `.agents/decisions/`（行为或取舍变了就必须动）。
-5. push `main`，等 `quality` / `build` / `instrumented`(API 35/36) / `release-smoke`(API 35/36) / `release` 全绿；release 会先跑 `check_release_version.py`，核对 Release 与 APK（版本、签名、about assets）。
+5. push `main`，等 `quality` / `build` / `instrumented`(API 36) / `release-smoke`(API 36) / `release` 全绿；release 会先跑 `check_release_version.py`，核对 Release 与 APK（版本、签名、about assets）。
 6. 汇报：改了什么、没做什么、边界、需要真机验收的步骤。
 
 签名、APK 门禁与 CI 细节见 [`.agents/maps/build.md`](.agents/maps/build.md)。
@@ -118,7 +118,7 @@ gh run list --branch qa/<...> --limit 5
 ## 6. 测试规则
 
 - **修 bug 先补能复现的断言**，再修到绿；断言行为不锁实现，警惕循环论证。
-- 仪器化只在 CI 模拟器（API 35/36）；测试禁止真实联网（用 `webdav_stub_server.py`）。
+- 仪器化只在 CI 模拟器（API 36）；测试禁止真实联网（用 `webdav_stub_server.py`）。
 - 时间断言固定 `Asia/Shanghai`；用例数以 CI 日志 `tests=... failures=0 errors=0` 为准。
 - Robolectric 限制、关于页 4 条仪器化用例、E2E 参数等细节见 [`.agents/maps/qa.md`](.agents/maps/qa.md)。
 

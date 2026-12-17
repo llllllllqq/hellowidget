@@ -2,7 +2,7 @@
 
 一个轻量 Android 应用：**文本编辑器 + 桌面小组件**。在应用里输入文本，退出后内容以**可上下滚动的小部件**形式展示在桌面，支持自定义外观，且**零后台进程、数据永不损坏**。
 
-当前版本：**v8.8.2**（versionCode 50，compileSdk 36 / minSdk 24 / targetSdk 36）
+当前版本：**v8.8.3**（versionCode 51，compileSdk 36 / minSdk 24 / targetSdk 36）
 
 ## 功能特性
 
@@ -16,7 +16,7 @@
 | ☁️ WebDAV 同步 | 把最新内容**纯单向上传**到你自己的 WebDAV（坚果云 / Nextcloud / 群晖 NAS）：只依赖本机记录判断内容有没有变，变了就写一个**新文件** `note<本地时间 yyyyMMdd_HHmmss_SSS>.txt`（如 `note20261018_192437_123.txt`，v8.4.0 起从难读的 unix 时间戳改为可读格式），旧文件永不触碰 —— 云端自动保留每一次上传的历史，也就不需要读取、比对或清理远端。有通知权限时，同步**失败**会在通知栏留下一条 HIGH 提醒（成功不发用户可见通知，只弹原来的 Toast）；同步执行期间前台服务会按 Android 要求短暂显示一条 LOW 的「运行中」通知，结束即消失。首次启动会检查权限，未开启时先说明用途再申请；结束立即停止，不留常驻后台。退出瞬间若只是网络抖一下，会在前台窗口内**快速重试 2 次**（通知显示「网络不稳，正在重试（1/2）…」）而不是等到一分钟后的系统补传（v8.0.3）。设置页的状态 / 诊断块**可长按选中复制**，也可点「复制全部」一次取全（v8.0.2） |
 | ⌨️ 进入即输入 | 打开应用后光标自动落在**第一行行首**，并**自动弹出输入法**，省掉一次点击（读盘完成后触发，不会先弹键盘后填内容） |
 | 🌙 自适应深色模式 | 编辑页随系统深色模式自动切换黑白，切换时自动保存当前内容；小组件颜色不受影响 |
-| 🪟 可滚动小组件 | FrameLayout 根容器 + ListView 集合式小组件：短内容时列表只占文字那么高，**文字下方的空白也可点**（点击由根容器接管）；长内容在小组件内原生上下滚动。v8.5.0 起不再把列表项撑到「宿主报告的小组件高度 − 防误触余量」，那个估算链和滑杆一起删除 —— 底部不可点的死区消失，也不会再出现 v5.8 那种「短内容误滚动半行」。尺寸：默认 **4×3**（v8.5.1 起旧系统也按同一档折算），可缩放到 **2×1**（所有 Android 版本支持）。v8.8.1：**API 31+ 直接把单条列表项放进 RemoteViews**（不再经旧 Intent 适配器/RemoteViewsService），并在 **重启解锁（BOOT_COMPLETED）** 后自动补刷；v8.8.2 再加一层 8 秒后的一次性延迟补刷，跨过解锁/桌面恢复窗口，修复 Android 17 / HyperOS 4 重启后只剩透明占位、要打开应用才显示文字的问题 |
+| 🪟 可滚动小组件 | FrameLayout 根容器 + ListView 集合式小组件：短内容时列表只占文字那么高，**文字下方的空白也可点**（点击由根容器接管）；长内容在小组件内原生上下滚动。v8.5.0 起不再把列表项撑到「宿主报告的小组件高度 − 防误触余量」，那个估算链和滑杆一起删除 —— 底部不可点的死区消失，也不会再出现 v5.8 那种「短内容误滚动半行」。尺寸：默认 **4×3**（v8.5.1 起旧系统也按同一档折算），可缩放到 **2×1**（所有 Android 版本支持）。v8.8.1：**API 31+ 直接把单条列表项放进 RemoteViews**（不再经旧 Intent 适配器/RemoteViewsService），并在 **重启解锁（BOOT_COMPLETED）** 后自动补刷；v8.8.2 再加一层 8 秒后的一次性延迟补刷，跨过解锁/桌面恢复窗口，修复 Android 17 / HyperOS 4 重启后只剩透明占位、要打开应用才显示文字的问题；v8.8.3 把刷新读盘移到 IO 协程（广播用 `goAsync()` 保活、JobService 异步完成），主线程不再阻塞读盘 |
 | 🎨 外观自定义 | **小组件字号与编辑器字号分开设置**（各 10–34sp，点按列表选择，不再用滑杆；v8.8.0）；小组件字体色 / 背景色与**浅色 / 深色编辑器**配色都可点开 **HSV 色盘 + 手动 RGBA** 取色（A 通道 0–255，背景透明度也在这里；v8.8.0）；实时预览即时生效 |
 | 🔒 原子写入 | 内容存储采用 **Jetpack DataStore** 官方原子写入（临时文件 + fsync + 原子重命名），任意时刻崩溃都不会产生"写一半"的损坏文件 |
 | ✅ CRC32 校验 | 文件格式 `[UTF-8 内容][4字节 CRC32]`，读取时校验；发现损坏自动保留现场文件并重建 |
@@ -29,18 +29,18 @@
 
 ## 版本历史
 
-当前版本：**v8.8.2** —— 继续修 Android 17 / HyperOS 4 重启解锁后小组件透明占位：
+当前版本：**v8.8.3** —— 小组件刷新移出主线程，并缩减 CI 模拟器矩阵：
 
-- 日志显示解锁窗口内有 `User 0 must be unlocked for widgets to be available`；`updateWidgets` 现在先检查 `UserManager.isUserUnlocked`，未解锁不调用 `AppWidgetManager`。
-- 新增 `WidgetRefreshJobService`：在 `BOOT_COMPLETED` / 系统 `APPWIDGET_UPDATE` 后 8 秒再补刷一次（固定 id、一次性、无网络约束、无新权限）。
-- 8.8.1 的 API 31+ 直接 `RemoteCollectionItems`、API 24–30 旧服务路径与 v8.6.1 px 字号换算全部保留。
-- JVM **228** 条；API 35/36 仪器化各 **21** 条；qa run [49943803240](https://github.com/llllllllqq/hellowidget/actions/runs/49943803240)。
+- API 31+ 的 DataStore 读取与 `AppWidgetManager` 更新改到 `Dispatchers.IO` 协程；`MainActivity` 保存、`SettingsActivity`、`WidgetUpdateReceiver`、`TextWidgetProvider.onUpdate` 都不再在主线程读盘；广播用 `goAsync()` 保活，JobService 异步完成后 `jobFinished`。
+- 刷新用 `Mutex` 串行化，避免快速保存时旧内容后写；新增「读盘线程不是调用线程」的 Robolectric 断言；`buildWidgetViews` 在 API 31+ 必须由调用方传入内容。
+- CI 的 `instrumented` 与 `release-smoke` 只保留 API 36（原 API 35 档移除）；JVM **229** 条，API 36 仪器化 **21** 条；qa run [50028722638](https://github.com/llllllllqq/hellowidget/actions/runs/50028722638) 的 4 个 job 全绿。
+- 边界：`goAsync()` 只把 IO 移出主线程，广播约 10 秒时限不变；API 24–30 仍在 binder 线程读盘；不再自动跑 Android 15（API 35）模拟器。
 
 最近三版：
 
+- **v8.8.2**：解锁窗口内跳过未解锁刷新，并用一次性 8 秒延迟 Job 补刷。
 - **v8.8.1**：API 31+ 直接集合项 + 开机解锁补刷。
 - **v8.8.0**：字号分开 + RGBA 取色器 + Material 3 按钮。
-- **v8.7.0**：清理已知边界，补 API 36 冒烟与版本门禁。
 
 更早的 v8.6.3 及以前（含起因、证据、边界）见 **[CHANGELOG.md](CHANGELOG.md)**。
 
@@ -50,8 +50,8 @@ push `main` / `qa/**`、PR 或手动触发，触发以下 job（`quality`、`bui
 
 1. `quality`：Lint + JVM 单测（Robolectric）+ 结构/双语键/路径/提交自检
 2. `build`：debug/release APK + 关于页 assets / Manifest 门禁
-3. `instrumented`：API 35 / 36 模拟器（含 WebDAV 端到端）
-4. `release-smoke`：把 release 包分别装进 API 35 / 36 模拟器启动一次
+3. `instrumented`：API 36 模拟器（含 WebDAV 端到端）
+4. `release-smoke`：把 release 包装进 API 36 模拟器启动一次
 5. `release`：仅 `main`，自动发 GitHub Release（tag = `v<versionName>`）
 
 `qa/**` 只验证不发版；PR 无 secrets 时产出未签名包但流程不失败。签名 secrets 与发版细节见 [`.agents/maps/build.md`](.agents/maps/build.md)。

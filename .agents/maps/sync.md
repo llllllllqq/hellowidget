@@ -150,6 +150,6 @@
 - **`onStopJob` 与 `runOnce` 的极端交错**：已用单轮 `attemptRecorded` 标志避免各记一次；若系统在协程启动前叫停，由 `onStopJob` 记，`runOnce` 不会再记；反之由 `runOnce` 记。
 - **厂商 ROM / 待机分桶**：`SyncDiagnostics` 记录到真机可能返回公开 SDK 之外的 `EXEMPTED(5)`；个别 OEM 上 `getPendingJobReason` 可能未实现而返回 null；系统实际何时执行 30s 延迟任务不受应用控制，**需真机验证**。
 - **通知权限被拒**：同步照跑，但前台服务通知只出现在 Task Manager、失败通知不显示；`SyncActivity` 只在启用/保存时请求 `POST_NOTIFICATIONS`，没有权限时状态行仍可读。
-- **版本门控**：bucket/reason/expedited 分别 API 28/34/31 起可用；`SyncService.dataSync` 分支覆盖 API 29~33，API 24~28 传类型 0。这些分支的运行时行为无法靠 JVM 单测完全覆盖，仪器化测试仅跑 API 35/36。
+- **版本门控**：bucket/reason/expedited 分别 API 28/34/31 起可用；`SyncService.dataSync` 分支覆盖 API 29~33，API 24~28 传类型 0。这些分支的运行时行为无法靠 JVM 单测完全覆盖，仪器化测试仅跑 API 36。
 - **TLS 指纹变化**：用户确认过的指纹在服务器换证书后会失配，本次同步失败并写入新的 pending 指纹，需要用户再次确认；这是 TOFU 的预期行为而非缺陷。
 - **验证现状**：JVM 侧覆盖 `SyncEngine`/`SyncConfig`/`SyncSettings`/`SyncRetry`/`SyncWindowRetry`/`SyncManager`（含并发合并、读盘失败零 PUT、TLS 指纹）与 `OkHttpWebDavClient`（超时、取消、跳转、错误映射）；仪器化侧覆盖单次无条件 PUT、无改动零请求、历史保留、前台服务与失败补传。真机才可验的部分（系统调度延迟、厂商 ROM 行为、通知样式）仍标为待验证。

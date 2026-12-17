@@ -2,7 +2,7 @@
 
 > 静态现状快照，不是决策历史。决策见 `.agents/decisions/app/widget.md`。
 > Verified: 2026-12-05
-> Maintained: 2026-12-17（未全量复核：解锁窗口延迟补刷 + 未解锁保护，v8.8.2）
+> Maintained: 2026-12-17（未全量复核：刷新移出主线程 + goAsync + CI 仅 API 36，v8.8.3）
 
 ## 职责
 
@@ -13,14 +13,14 @@
 
 ## 关键类型
 
-- `TextWidgetProvider : AppWidgetProvider`：只重写 `onUpdate`；伴生对象提供 `updateWidgets(context, appWidgetIds: IntArray? = null)` 与 `@VisibleForTesting internal buildWidgetViews(context, appWidgetId, content: String? = null)`，私有 `buildRemoteCollectionItems` / `openAppPendingIntent`。
+- `TextWidgetProvider : AppWidgetProvider`：重写 `onUpdate`，用 `goAsync()` 保活系统广播并等 `updateWidgetsAsync` 完成后 `finish()`；伴生对象提供 `suspend updateWidgets(context, appWidgetIds: IntArray? = null)`（IO + `Mutex`，`isUserUnlocked` 检查）、`updateWidgetsAsync(context, appWidgetIds: IntArray? = null): Job`（独立 IO 协程，异常内部记录）与 `@VisibleForTesting internal buildWidgetViews(context, appWidgetId, content: String?)`（API 31+ 要求 `content` 非 null），私有 `buildRemoteCollectionItems` / `openAppPendingIntent`。
 - 常量 `REQUEST_OPEN_APP_ROOT = 0` / `REQUEST_OPEN_APP_ITEM = 1`：根容器与列表项模板用不同 requestCode，避免 `PendingIntent` 互相复用。
 - `TextWidgetService : RemoteViewsService`：`onGetViewFactory` 直接返回 `TextWidgetFactory(applicationContext)`，不读 widget id、不读 `OPTION_APPWIDGET_*`。
-- `TextWidgetService.TextWidgetFactory`（`@VisibleForTesting internal`，实现 `RemoteViewsFactory`）：`onCreate` / `onDataSetChanged` → `reload()` → `loadWidgetDisplayText`；`getCount()` 恒为 1；`getViewAt` 调用共享的 `buildWidgetItemViews`；`getViewTypeCount()` = 1、`hasStableIds()` = false、`getLoadingView()` = null。
-- `loadWidgetDisplayText` / `buildWidgetItemViews`（top-level internal）：API 24–30 的 `RemoteViewsFactory` 与 API 31+ 的直接集合项共用同一套内容三态与 px 字号换算；两条路径不得各写一份。
+- `TextWidgetService.TextWidgetFactory`（`@VisibleForTesting internal`，实现 `RemoteViewsFactory`）：`onCreate` / `onDataSetChanged` → `reload()` → `runBlocking { loadWidgetDisplayText(context) }`（binder 线程上的同步回调，仅 API 24–30 路径）；`getCount()` 恒为 1；`getViewAt` 调用共享的 `buildWidgetItemViews`；`getViewTypeCount()` = 1、`hasStableIds()` = false、`getLoadingView()` = null。
+- `loadWidgetDisplayText`（top-level internal `suspend`）/ `buildWidgetItemViews`：API 24–30 的 `RemoteViewsFactory` 与 API 31+ 的直接集合项共用同一套内容三态与 px 字号换算；两条路径不得各写一份。`loadWidgetDisplayText` 不自带线程切换或 `runBlocking`，由调用方决定执行线程。
 - `WidgetSettings`（`object`）：键 `widget_font_size`（Float，sp，只服务小组件）、`widget_text_color`、`widget_bg_argb`（完整 ARGB）；默认 14f / 白 / 透明。旧 `widget_bg_color` + `widget_bg_alpha` 只在 `bgArgb()` 里迁移读取；`effectiveBgColor` 在 alpha=0 时返回 `Color.TRANSPARENT`，否则返回完整 ARGB。
-- `WidgetUpdateReceiver : BroadcastReceiver`：处理 `ACTION_MY_PACKAGE_REPLACED` 与 `ACTION_BOOT_COMPLETED`，转调 `updateWidgets`，并在 finally 里排一次延迟补刷。
-- `WidgetRefreshJobService : JobService`（v8.8.2）：固定 id 的一次性 JobScheduler 任务，延迟 8 秒调用 `updateWidgets`；无网络/存储约束、不持久化、不常驻，无新权限。`updateWidgets` 在 `UserManager.isUserUnlocked == false` 时跳过 AppWidgetManager 并排期；`TextWidgetProvider.onUpdate` 与接收器都会排期。
+- `WidgetUpdateReceiver : BroadcastReceiver`：处理 `ACTION_MY_PACKAGE_REPLACED` 与 `ACTION_BOOT_COMPLETED`；`onReceive` 用 `goAsync()` 保活广播，立即排一次延迟补刷并启动 `updateWidgetsAsync`，完成时 `finish()`。
+- `WidgetRefreshJobService : JobService`（v8.8.2，v8.8.3 异步化）：固定 id 的一次性 JobScheduler 任务，延迟 8 秒启动 `updateWidgetsAsync`；`onStartJob` 返回 `true`，任务完成且未被 `onStopJob` 停止时调用 `jobFinished`；`onStopJob` 取消协程并返回 `false`，之后不再调用 `jobFinished`。无网络/存储约束、不持久化、不常驻，无新权限。`updateWidgets` 在 `UserManager.isUserUnlocked == false` 时跳过 AppWidgetManager 并排期；`TextWidgetProvider.onUpdate` 与接收器都会排期。
 - 布局：`widget_layout.xml`（`FrameLayout` id `widget_root` + `ListView` id `widget_list`）、`widget_list_item.xml`（`TextView` id `widget_item_text`）、`widget_preview.xml`（选择器预览）、`widget_info.xml`（尺寸契约）。
 
 ## 入口
@@ -30,14 +30,15 @@
   - `receiver WidgetUpdateReceiver`：`MY_PACKAGE_REPLACED` + `BOOT_COMPLETED` intent-filter；
   - `service TextWidgetService`：`android:permission="android.permission.BIND_REMOTEVIEWS"`（仅 API 24–30 使用）；
   - `service WidgetRefreshJobService`：`android:permission="android.permission.BIND_JOB_SERVICE"`、`exported=false`。
-- 系统回调：添加组件、桌面重启、显式刷新等时机由系统投递 `APPWIDGET_UPDATE` → `onUpdate` → `updateWidgets`。`updatePeriodMillis="0"`，没有周期刷新。
-- 应用内刷新：`MainActivity.saveContent` 每次写盘结束后（成功或失败都刷）调 `updateWidgets`；`SettingsActivity.persist()`（点选字号、取色器确认等交互结束）落 prefs 后调 `updateWidgets`；`WidgetUpdateReceiver` 在包更新与开机解锁后调；`WidgetRefreshJobService` 在解锁/桌面恢复窗口后调。
+- 系统回调：添加组件、桌面重启、显式刷新等时机由系统投递 `APPWIDGET_UPDATE` → `onUpdate` → `updateWidgetsAsync`。`updatePeriodMillis="0"`，没有周期刷新。
+- 应用内刷新：`MainActivity.saveContent` 每次写盘结束后（成功或失败都刷）在 IO 续体里调 `updateWidgetsAsync`；`SettingsActivity.persist()`（点选字号、取色器确认等交互结束）落 prefs 后调 `updateWidgetsAsync`；`WidgetUpdateReceiver` 在包更新与开机解锁后调；`WidgetRefreshJobService` 在解锁/桌面恢复窗口后调。
 - 列表数据源：API 31+ 在 `buildWidgetViews` 里用 `setRemoteAdapter(widget_list, RemoteCollectionItems)` 直接携带单条列表项（不绑定服务）；API 24–30 仍用 `setRemoteAdapter(widget_list, Intent(context, TextWidgetService){ data = widget://... })`。
 
 ## 数据流 / 生命周期
 
-- **刷新链**：`updateWidgets` 先查 `UserManager.isUserUnlocked`（未解锁则排延迟任务并返回）→ 解析 id（`onUpdate` 传入的数组，或 `AppWidgetManager.getAppWidgetIds(ComponentName(...))`）；API 31+ 先 `loadWidgetDisplayText` 读一次内容，再逐个 `updateAppWidget(id, buildWidgetViews(..., content))`；API 24–30 逐个更新后调 `notifyAppWidgetViewDataChanged`，由框架回调工厂的 `onDataSetChanged`。
-- **解锁窗口补刷**：`TextWidgetProvider.onUpdate` / `WidgetUpdateReceiver` 先尝试立即刷新，再 `WidgetRefreshJobService.schedule`（固定 id，重复排期会替换，8 秒后执行一次）；日志实测解锁前后系统可能出现 `User 0 must be unlocked for widgets to be available` 与 `Widget id N already bound`，立即刷新可能落在宿主要么未解锁、要么尚未恢复的窗口里。
+- **刷新链**：`updateWidgets` 是挂起函数，在 `Dispatchers.IO` + `refreshMutex` 中执行；先查 `UserManager.isUserUnlocked`（未解锁则排延迟任务并返回）→ 解析 id（`onUpdate` 传入的数组，或 `AppWidgetManager.getAppWidgetIds(ComponentName(...))`）；API 31+ 先 `loadWidgetDisplayText` 读一次内容，再逐个 `updateAppWidget(id, buildWidgetViews(..., content))`；API 24–30 逐个更新后调 `notifyAppWidgetViewDataChanged`，由框架回调工厂的 `onDataSetChanged`。`Mutex` 串行化整段读取 + 更新，避免快速保存时旧内容最后写入。
+- **线程模型（v8.8.3）**：`updateWidgetsAsync` 在独立 `CoroutineScope(Dispatchers.IO)` 启动并返回 `Job`，异常在内部捕获记录；`onUpdate` / `WidgetUpdateReceiver` 用 `goAsync()` 把广播保活到 `Job` 完成，主线程不读盘；`MainActivity` / `SettingsActivity` fire-and-forget。`goAsync()` 不延长广播约 10 秒的 ANR 时限，只允许把 IO 移出主线程。
+- **解锁窗口补刷**：`TextWidgetProvider.onUpdate` / `WidgetUpdateReceiver` 在启动异步刷新时立即排期 `WidgetRefreshJobService.schedule`（固定 id，重复排期会替换，8 秒后执行一次）；日志实测解锁前后系统可能出现 `User 0 must be unlocked for widgets to be available` 与 `Widget id N already bound`，立即刷新可能落在宿主要么未解锁、要么尚未恢复的窗口里。
 - **`buildWidgetViews` 只做四件事**：设置根容器背景色（`WidgetSettings.effectiveBgColor`）、按 API 级别设置 `setRemoteAdapter`（直接集合项或服务 Intent）、根容器 `setOnClickPendingIntent`、列表 `setPendingIntentTemplate`。
 - **列表项**：`setTextViewText(widget_item_text, content)`、`setTextViewTextSize(widget_item_text, COMPLEX_UNIT_PX, fontPx)`、`setInt(widget_item_text, "setTextColor", ...)`、`setOnClickFillInIntent(widget_item_text, Intent())`（空 Intent 由模板补全，官方唯一受支持的集合项点击做法）。
 - **内容三态**（`loadWidgetDisplayText`）：`ContentRead.Success` 且非空白 → 原文；`Success` 且空白 → `widget_empty_hint`（「点此编辑」）；`ContentRead.Failed` → `widget_read_failed`（「内容读取失败，点此查看」）。待下次数据变化再重试。
@@ -60,6 +61,7 @@
 - **字号必须应用侧算 px**：`RemoteViews.setFloat("setTextSize")` 会在桌面进程按桌面 density/scaledDensity 解释，同一「17sp」在 HyperOS 等桌面会显示成不同大小；且 XML 默认 14sp 会在包更新后被部分桌面重新 inflate 出来。
 - **API 31+ 不要改回 `setRemoteAdapter(int, Intent)`**：Android 17 会把旧 Intent 适配器转换成 `RemoteCollectionItems`，转换过程在应用进程自绑定 `RemoteViewsService`，最多等 20 秒；解锁后的系统繁忙期若超时/失败，框架会提交空集合且不回退旧 RemoteViews，桌面只剩透明初始布局。直接集合项把内容随 RemoteViews 一起发出去，没有这条服务绑定链路。
 - **开机/解锁补刷要分层**：第一层是系统 `APPWIDGET_UPDATE` 与 `BOOT_COMPLETED` 立即刷新；第二层是 `WidgetRefreshJobService` 的一次性 8 秒延迟刷新。`RECEIVE_BOOT_COMPLETED` 已在 v7.9 为 JobScheduler 声明，不新增权限。**不要在 `isUserUnlocked == false` 时调用 `AppWidgetManager`**（会抛 `User 0 must be unlocked...`），也不能仅靠立即刷新就认为解锁窗口已过。
+- **主线程不得读盘（v8.8.3）**：`loadWidgetDisplayText` 是 `suspend`；API 31+ 只在 `updateWidgets` / `updateWidgetsAsync` 的 IO 协程里读 DataStore，`buildWidgetViews` 不再提供「`content == null` 时自行同步读盘」的 fallback（API 31+ 必须传非 null）。API 24–30 的 `RemoteViewsFactory` 仍由 binder 线程 `runBlocking` 读盘，这是旧路径的固有形态。**广播的 `goAsync()` 只移线程，不延长约 10 秒时限**。
 - **日志标签**：`TextWidgetProvider` 记录刷新 id 数量/direct 路径/未解锁跳过；`WidgetUpdateReceiver` 记录收到的 action；`WidgetRefreshJob` 记录延迟任务执行。排查重启问题时用 `adb logcat -b all -s TextWidgetProvider WidgetUpdateReceiver WidgetRefreshJob AppWidgetManager AppWidgetServiceImpl`。
 - **包更新后必须主动刷新**：靠 `WidgetUpdateReceiver` 监听 `MY_PACKAGE_REPLACED`（系统广播，无需新权限），否则桌面可能继续显示旧 `RemoteViews`。
 - **两套路径共用同一套内容与 px 换算**：`loadWidgetDisplayText` / `buildWidgetItemViews` 是唯一实现；新增文案或改字号换算时不能只改 service 或只改 provider。
@@ -85,4 +87,4 @@
 - **包更新刷新**：覆盖安装新版本后立即观察小组件字号/配色是否仍是用户设置值（`MY_PACKAGE_REPLACED` 在真机上的到达时机 CI 无法覆盖）。
 - **重启解锁刷新（v8.8.2 核心验收）**：在 Android 17 / HyperOS 4 上重启 → 解锁进入桌面，不打开应用，观察小组件是否在几秒内显示正文（而不是透明占位）；再覆盖安装一次确认 `MY_PACKAGE_REPLACED` 仍正常。若仍失败，抓 `adb logcat -b all -s TextWidgetProvider WidgetUpdateReceiver WidgetRefreshJob AppWidgetManager AppWidgetServiceImpl`（v8.8.2 起有刷新/延迟任务日志）。CI 无法模拟该 OEM 桌面时序。
 - **直接集合项的点击与滚动**：API 31+ 用 `RemoteCollectionItems` 后，点文字/空白是否仍打开应用、长文是否仍可滚动；自动化只钉内容与 px 字号，真实点击投递需真机验收。
-- **`onDataSetChanged` 线程**：加日志或 StrictMode 观察回调线程，确认 `runBlocking` 读盘不会卡住桌面渲染（代码注释假设框架在后台线程回调）。
+- **API 24–30 的 `onDataSetChanged` 线程**：加日志或 StrictMode 观察回调线程，确认 `runBlocking` 读盘不会卡住桌面渲染（代码注释假设框架在后台线程回调）；API 31+ 已不再走这个回调。
