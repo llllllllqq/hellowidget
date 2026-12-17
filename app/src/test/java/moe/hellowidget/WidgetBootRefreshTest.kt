@@ -79,7 +79,7 @@ class WidgetBootRefreshTest {
         assertTrue(
             "延迟刷新任务必须只允许系统绑定（BIND_JOB_SERVICE）",
             found!!.getAttribute("android:permission") ==
-                android.Manifest.permission.BIND_JOB_SERVICE
+                "android.permission.BIND_JOB_SERVICE"
         )
         assertTrue(
             "JobService 不应导出",
