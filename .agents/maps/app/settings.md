@@ -1,7 +1,7 @@
 # app/settings Map
 
 > 静态现状快照，不是决策历史。决策见 `.agents/decisions/app/settings.md`。
-> Maintained: 2026-12-17（未全量复核：persist 改为异步刷新小组件，v8.8.3）
+> Maintained: 2026-12-17（未全量复核：persist 加 8 秒兜底刷新，v8.8.5）
 
 ## 职责
 
@@ -41,7 +41,7 @@
 1. `SettingsActivity.onCreate`：`enableEdgeToEdge()` → inflate → 消费系统栏 insets → 设标题 → `loadSettings()` → 初始化预览背景 → `setupFontSizeRows()` / `setupColorRows()` → `renderAll()` → `updatePreview()`。
 2. 字号：点行 → 单选列表；`onPicked` 写入字段 → `renderFontSizeRows()` / `updatePreview()` → `persist()`（写两组字号与颜色 + 刷新小组件）。
 3. 颜色：点行 → `ColorPickerDialog.show()`；确认后 `set(picked)` → 重绘该行 swatch / `#AARRGGBB` → `persist()`；小组件文字/背景还会同步 `updatePreview()`。
-4. `persist()`：一次性 `prefs.edit()` 写 `WidgetSettings.KEY_FONT_SIZE`、`EditorSettings.KEY_FONT_SIZE`、`WidgetSettings.KEY_TEXT_COLOR`、`WidgetSettings.KEY_BG_ARGB` 与四个 `EditorSettings.KEY_*`，然后 `TextWidgetProvider.updateWidgetsAsync(this)`（v8.8.3，读盘在 IO 协程，不占设置页主线程）；编辑页与小组件下一次读取时看到新值。
+4. `persist()`：一次性 `prefs.edit()` 写 `WidgetSettings.KEY_FONT_SIZE`、`EditorSettings.KEY_FONT_SIZE`、`WidgetSettings.KEY_TEXT_COLOR`、`WidgetSettings.KEY_BG_ARGB` 与四个 `EditorSettings.KEY_*`，然后 `TextWidgetProvider.updateWidgetsAsync(this)`（v8.8.3，读盘在 IO 协程，不占设置页主线程）并排一次 `WidgetRefreshJobService.schedule(this)`（v8.8.5，8 秒后兜底；固定 job id 只保留一个）；编辑页与小组件下一次读取时看到新值。
 5. `resetSettings()`：9 个字段回到各自默认值，`persist()` 后 `renderAll()` + `updatePreview()`。
 6. 关于页：`onCreate` → 消费 insets → 设置 56dp 顶栏 → `setupRepoLink()` → `showVersion()` → `showContent()`：读 `assets/readme.html`，成功则构造加固 WebView；失败则 `readMarkdownFallback()` → 等宽 `TextView`。深浅色切换时 Activity 重建。
 7. 通知权限：首次启动 → 未标记则 `markAsked` → 通知已启用则返回 → 否则应用内说明框「开启通知」→ API 33+ 未授权时 `launch(POST_NOTIFICATIONS)`，否则 `openNotificationSettings()`；永久拒绝时再给一次「去设置」并保持抑制到 `onResume`。

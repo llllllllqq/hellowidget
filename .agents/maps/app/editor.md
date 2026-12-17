@@ -2,7 +2,7 @@
 
 > 静态现状快照，不是决策历史。决策见 `.agents/decisions/app/editor.md`。
 > Verified: 2026-12-05
-> Maintained: 2026-12-17（未全量复核：退出前等待小组件刷新提交，v8.8.4）
+> Maintained: 2026-12-17（未全量复核：保存后加 8 秒兜底刷新，v8.8.5）
 
 ## 职责
 
@@ -41,7 +41,7 @@
 7. 保存触发点统一进 `saveContent(notifyFailure, syncTrigger, reason, onDone)`：返回键（BACK）、失焦（LEAVE_FOCUS）、`onUserLeaveHint`（LEAVE_HINT）、`onStop`（STOP）、打开设置/同步页（SETTINGS）、深色模式（NIGHT_MODE）、立即上传（MANUAL）。
 8. `saveContent` 两道闸门：`loadFailed` → 拒绝；`!loadCompleted && !editorTouched` → 拒绝（「立即上传」不过 `shouldPersist`，靠这里兜住）。通过后取 `binding.editor.text.toString()`，在**主线程**调 `ContentStore.nextSaveSequence()` 取号。
 9. `ContentStore.saveScope`（应用级 IO 作用域，不随 Activity 销毁）里：`ContentStore.write(text, sequence)` → 成功且有 trigger 时先 `SyncRetry.schedule(appContext)`，**再**立刻 `SyncLauncher.request(appContext, trigger)`（留在 IO 续体内，不跨主线程，以免花掉「可见 → 后台」启动前台服务的豁免窗口）→ 打一行 `保存完成` 日志（含 reason / 写盘 / trigger / 是否已启动同步）。
-10. 刷小组件：在 IO 续体里 **`await TextWidgetProvider.updateWidgets(appContext)`**（suspend，读盘与更新在 IO；捕获异常但不阻塞写入结果）；刷新提交后才回主线程：写失败则 `savedOnLeave = false`（允许后续离开时机重试）；`notifyFailure && !ok` 且 Activity 仍为 STARTED 时 Toast `save_failed`（保存期间按 Home 后不往后台补弹）；最后 `onDone(ok)`。**不要改回 fire-and-forget**：返回键 `finish()` 若早于刷新提交，进程进入 cached 后可能被冻结/回收，桌面刷新会丢到下次退出（v8.8.4）。
+10. 刷小组件：`saveContent` 通过前置闸门后先排 `WidgetRefreshJobService.schedule(appContext)`（8 秒后一次性兜底，系统持有；立即刷新成功时只是再提交一次相同内容）；在 IO 续体里 **`await TextWidgetProvider.updateWidgets(appContext)`**（suspend，读盘与更新在 IO；捕获异常但不阻塞写入结果）；刷新提交后才回主线程：写失败则 `savedOnLeave = false`（允许后续离开时机重试）；`notifyFailure && !ok` 且 Activity 仍为 STARTED 时 Toast `save_failed`（保存期间按 Home 后不往后台补弹）；最后 `onDone(ok)`。**不要改回 fire-and-forget**：返回键 `finish()` 若早于刷新提交，进程进入 cached 后可能被冻结/回收，桌面刷新会丢到下次退出（v8.8.4）。保存日志追加 `seq / len / hash`，用与刷新日志的 `contentHash` 对齐（v8.8.5）。
 11. 上传语义：除 MANUAL 外所有保存都传 `SyncTrigger.CLOSE_EDITOR`（含跳设置页、旋转这类静默保存）；MANUAL 只给「立即上传」。是否真的发请求由同步层按内容哈希决定。
 12. 「立即上传」：`SyncLauncher.isReady` 为 false 时 Toast `sync_upload_not_ready` 并直接返回（一次请求都不发）；为 true 时走 `saveContent(notifyFailure = true, syncTrigger = MANUAL, reason = MANUAL)`，因此同样受第 8 步两道闸门约束。
 13. 首次启动的通知权限（`maybeAskNotificationPermission`）：只在 `freshEntry` 且从未标记过时走一次，先 `markAsked`；通知已可用则直接返回；否则显示说明框 →「开启通知」在 API 33+ 未授权时 `launch(POST_NOTIFICATIONS)`，否则 `openNotificationSettings`；被永久拒绝时再给一个「去设置」框并保持抑制到 `onResume`。说明框显示期间抑制「失焦即保存」。

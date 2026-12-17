@@ -1,7 +1,7 @@
 # app/widget Decisions
 
 > 快照，真相源是 git 历史与 `CHANGELOG.md`。新决策追加，不改写历史。
-> Last distilled: 2026-12-17 (v8.8.4)
+> Last distilled: 2026-12-17 (v8.8.5)
 
 ## 约束索引
 
@@ -16,6 +16,7 @@
 - **D9** — 解锁/桌面恢复窗口后用一次性延迟 Job 再补刷；未解锁时不调用 AppWidgetManager（v8.8.2）
 - **D10** — 刷新全面移出主线程：`updateWidgets` 改挂起 + IO/Mutex，广播 `goAsync`，JobService 异步 `jobFinished`（v8.8.3；替代 D8/D9 中保留同步读盘与不异步的部分）
 - **D11** — 退出路径必须等待刷新提交后再 finish；`MainActivity.saveContent` 改回 await `updateWidgets`，不再 fire-and-forget（v8.8.4；替代 D10 中 `MainActivity` 异步启动的部分）
+- **D12** — 保存/设置变更后排一次固定 id 的 8 秒延迟兜底刷新；日志记录内容长度与 hashCode（v8.8.5）
 
 ## 详细
 
@@ -135,3 +136,14 @@
 - **Tradeoffs**：退出多等一次刷新提交（通常几毫秒）；Home / 最近任务仍可能在提交前冻结（未加 Job 兜底）；设置页变更仍异步。
 - **Watch out**：不要换回 `updateWidgetsAsync`；不要在 `withContext(Main)` 内 await；异常必须捕获后继续 `onDone`。
 - **Source**：v8.8.4 用户反馈、`kb://android/guide/components/activities/process-lifecycle`、`MainActivity.kt`、`TextWidgetProvider.kt`、`WidgetBehaviourTest.kt`
+
+
+### D12: 保存/设置后排 8 秒延迟兜底刷新
+
+- **What**：`MainActivity.saveContent` 通过闸门后、写盘协程启动前排一次 `WidgetRefreshJobService.schedule`；`SettingsActivity.persist` 同样排一次。立即刷新仍保留（保存 await、设置异步），8 秒后系统再刷新一次；`JOB_ID` 改为 `@VisibleForTesting internal`；`WidgetBehaviourTest` 补断言退出后存在 pending job。`保存完成` 日志增加 `seq/len/hash`，`刷新小组件` 增加 `contentLen/contentHash`（不打印正文）。
+- **Why**：用户 8.8.4 日志显示 18:49:23/27 刷新已提交，`AppWidgetServiceImpl` 记录 4 个 widget update，但桌面未显示；8.8.3 同样。8.8.4 的 await 只保证提交，不保证宿主应用；package-replaced 的 8 秒 Job 已在编辑前跑完。用户日志中 18:49:25.657 `WidgetRefreshJob` 证明该 OEM 会执行兜底 Job。
+- **Alternatives**：只发一次立即刷新；改成主线程同步读盘；只加日志；周期轮询/常驻服务。
+- **Chosen**：保存/设置后固定 id 一次性 8 秒 Job 兜底；重复排期替换；立即刷新不变。
+- **Tradeoffs**：每次保存/设置变更多一次约 8 秒后的相同刷新；若 OEM 推迟 JobScheduler 则更晚；当前设备日志显示 Job 约 8.25 秒执行。
+- **Watch out**：`WidgetRefreshJobService` 内部调用 `updateWidgets` 不能再排期（否则每 8 秒自循环）；保存路径不能因为排了 Job 就删掉 await；hash 只用于日志，不打印正文。
+- **Source**：v8.8.5 用户日志（18:49:23/27 提交、`AppWidgetServiceImpl`、18:49:25.657 `WidgetRefreshJob`）、`MainActivity.kt`、`SettingsActivity.kt`、`WidgetRefreshJobService.kt`、`TextWidgetProvider.kt`、`WidgetBehaviourTest.kt`
