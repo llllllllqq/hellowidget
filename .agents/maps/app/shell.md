@@ -1,7 +1,7 @@
 # app/shell Map
 
 > 静态现状快照，不是决策历史。决策见 `.agents/decisions/app/shell.md`。
-> Maintained: 2026-12-17（未全量复核：WidgetUpdateReceiver 新增 BOOT_COMPLETED，v8.8.1）
+> Maintained: 2026-12-17（未全量复核：新增 WidgetRefreshJobService，v8.8.2）
 
 ## 职责
 
@@ -21,7 +21,7 @@
 
 - 系统启动：`Application.onCreate()` → DataStore 初始化。
 - 编辑页 / 设置页 / 同步页 / 关于页：全部 `exported="false"`，只由应用内显式 `Intent` 打开。
-- 桌面小组件：`TextWidgetProvider` 由系统 AppWidget 框架绑定；API 31+ 直接集合项，`TextWidgetService` 只在 API 24–30 作为绑定式集合服务使用；`WidgetUpdateReceiver` 监听 `MY_PACKAGE_REPLACED` 与 `BOOT_COMPLETED`。
+- 桌面小组件：`TextWidgetProvider` 由系统 AppWidget 框架绑定；API 31+ 直接集合项，`TextWidgetService` 只在 API 24–30 作为绑定式集合服务使用；`WidgetUpdateReceiver` 监听 `MY_PACKAGE_REPLACED` 与 `BOOT_COMPLETED`；`WidgetRefreshJobService` 在解锁窗口后做一次延迟补刷。
 - 备份：`backup_rules.xml` / `data_extraction_rules.xml` 显式 include `hello_prefs` 与正文文件；改规则必须同步 UI/README/CHANGELOG。
 
 ## 数据流 / 生命周期

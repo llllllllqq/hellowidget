@@ -1,7 +1,7 @@
 # app/widget Decisions
 
 > 快照，真相源是 git 历史与 `CHANGELOG.md`。新决策追加，不改写历史。
-> Last distilled: 2026-12-17 (HEAD = c263410, v8.8.1)
+> Last distilled: 2026-12-17 (HEAD = 6c51c86, v8.8.2)
 
 ## 约束索引
 
@@ -13,6 +13,7 @@
 - **D6** — 整段内容作为单条列表项渲染，靠 `ListView` 原生滚动（v3.0）
 - **D7** — 背景存完整 ARGB；小组件字号与编辑器字号独立（v8.8.0）
 - **D8** — API 31+ 用 `RemoteCollectionItems` 直接携带列表项；增加 `BOOT_COMPLETED` 补刷（v8.8.1）
+- **D9** — 解锁/桌面恢复窗口后用一次性延迟 Job 再补刷；未解锁时不调用 AppWidgetManager（v8.8.2）
 
 ## 详细
 
@@ -97,3 +98,14 @@
 - **Tradeoffs**：API 31+ 每次 `updateWidgets` 会同步读一次 DataStore（仅 10k 上限的正文，非轮询）；不再调用已弃用的 `notifyAppWidgetViewDataChanged`；旧系统仍依赖服务绑定；开机补刷的到达时机由系统决定，且部分 OEM 可能需要「自启动」权限（用户已授予）；无法在 CI 复现真实重启，只能钉组装结果与 Manifest。
 - **Watch out**：`buildWidgetItemViews` 是 px 字号换算的唯一实现，不能只在 provider 或 factory 的一侧保留；API 31+ 分支不能重新调用 `setRemoteAdapter(int, Intent)`；`BOOT_COMPLETED` 必须在用户解锁后才会送达本应用（非 directBootAware），不要改成 `LOCKED_BOOT_COMPLETED`；不新增权限（`RECEIVE_BOOT_COMPLETED` 已在 v7.9 声明）。
 - **Source**：v8.8.1 `5019fa0` / `c263410`、`TextWidgetProvider.kt`、`TextWidgetService.kt`、`WidgetUpdateReceiver.kt`、Android 17 `AppWidgetManager.tryAdapterConversion` 与 `AppWidgetServiceImpl.handleUserUnlocked` 源码
+
+
+### D9: 解锁窗口延迟补刷与未解锁保护
+
+- **What**：新增 `WidgetRefreshJobService`（固定 id 的一次性 JobScheduler 任务），`TextWidgetProvider.onUpdate` 与 `WidgetUpdateReceiver` 在立即刷新后都排期 8 秒再刷一次；`updateWidgets` 先检查 `UserManager.isUserUnlocked`，未解锁时直接排期返回，不构造 `AppWidgetManager`；相关路径加 `TextWidgetProvider` / `WidgetUpdateReceiver` / `WidgetRefreshJob` 日志。
+- **Why**：8.8.1 加了解锁补刷与直接集合项，但用户升级后仍复现。新 logcat（08:19:08–11）反复出现 `User 0 must be unlocked for widgets to be available`（`AppWidgetServiceImpl.ensureGroupStateLoadedLocked`），08:19:17 又出现 `Widget id 36 already bound to ProviderId{...moe.hellowidget/TextWidgetProvider}`。这说明解锁/桌面恢复窗口内存在系统级时序：立即刷新可能落在用户未解锁或桌面宿主尚未恢复时。立即刷新失败后没有第二层重试，打开应用保存才再次触发。日志没有给出 PID 到本应用的映射，也没有应用侧日志（8.8.1 未打点），因此这是对 8.8.1 行为的直接补强，而不是把 8.8.1 的旧适配器分析当成全部。
+- **Alternatives**：继续只靠 `BOOT_COMPLETED` 立即刷新（窗口仍可能未过完）；改成周期轮询（费电，违背无常驻）；给 receiver 加 `directBootAware` 并读 `LOCKED_BOOT_COMPLETED`（credential 数据不可读，且可能读到错误空态）；只加日志（不修复）。
+- **Chosen**：一次性固定 id JobScheduler（约 8 秒），两个入口都排期、重复排期替换同一任务；`updateWidgets` 未解锁时跳过并排期；立即刷新异常捕获并打日志；保留 8.8.1 的直接集合项与 `BOOT_COMPLETED` 接收器。
+- **Tradeoffs**：开机会多一次一次性 DataStore 读取与 RemoteViews 更新；JobScheduler 在部分 OEM 上可能延迟；没有把立即刷新改成异步协程，避免引入跨进程/协程生命周期问题。
+- **Watch out**：`WidgetRefreshJobService` 不能带网络约束、不能设周期、不能 `setPersisted(true)`（否则引入开机持久化任务语义）；`updateWidgets` 必须在 `AppWidgetManager.getInstance` 之前检查 `isUserUnlocked`；日志不能打印正文或口令；新增文件要在 `MODULES.md` 的 `app/widget` 路径里。
+- **Source**：v8.8.2 `2880f7c` / `6c51c86`、`WidgetRefreshJobService.kt`、`TextWidgetProvider.kt`、`WidgetUpdateReceiver.kt`、用户提供的 Android 17 / HyperOS 4 logcat
