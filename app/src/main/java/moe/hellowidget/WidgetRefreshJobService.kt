@@ -5,8 +5,8 @@ import android.app.job.JobScheduler
 import android.app.job.JobService
 import android.content.ComponentName
 import android.content.Context
-import android.os.UserManager
 import android.util.Log
+import kotlinx.coroutines.Job
 
 /**
  * v8.8.2：开机/解锁后的一次性延迟补刷。
@@ -22,33 +22,37 @@ import android.util.Log
  * 这不是轮询：任务只执行一次，成功/失败都结束，不设周期、不联网、不持有唤醒锁。
  * 无新权限（任务不带网络/存储约束），也不要求 directBootAware —— 本应用与它的
  * JobService 都使用 credential encrypted storage，系统会在用户解锁后才运行。
+ *
+ * v8.8.3：`onStartJob` 在主线程回调（官方 JobService 文档明确要求把执行逻辑移到
+ * 其他线程，否则会阻塞后续 `onStopJob`），因此这里启动 IO 协程并在完成后
+ * `jobFinished`；`onStopJob` 被调用后不再调用 `jobFinished`（官方语义）。
  */
 class WidgetRefreshJobService : JobService() {
 
+    private var running: Job? = null
+
+    @Volatile
+    private var stopped = false
+
     override fun onStartJob(params: JobParameters): Boolean {
-        try {
-            if (!isUserUnlocked()) {
-                // 理论上非 directBootAware 的 JobService 不会在锁屏前被运行；万一 OEM
-                // 提前调度，重新排一次，等解锁后再刷新。
-                Log.i(TAG, "用户尚未解锁，延后刷新小组件")
-                schedule(this, DELAY_MS)
-            } else {
-                Log.i(TAG, "延迟刷新小组件")
-                TextWidgetProvider.updateWidgets(applicationContext)
+        stopped = false
+        Log.i(TAG, "延迟刷新小组件")
+        val job = TextWidgetProvider.updateWidgetsAsync(applicationContext)
+        running = job
+        job.invokeOnCompletion {
+            if (!stopped) {
+                jobFinished(params, false)
             }
-        } catch (e: Exception) {
-            Log.e(TAG, "延迟刷新小组件失败", e)
-        } finally {
-            jobFinished(params, false)
         }
-        return false
+        // 还有异步工作在做：返回 true，由 jobFinished 结束；系统停止时不再调用 jobFinished。
+        return true
     }
 
-    override fun onStopJob(params: JobParameters): Boolean = false
-
-    private fun isUserUnlocked(): Boolean {
-        val userManager = getSystemService(UserManager::class.java) ?: return true
-        return userManager.isUserUnlocked
+    override fun onStopJob(params: JobParameters): Boolean {
+        stopped = true
+        running?.cancel()
+        running = null
+        return false
     }
 
     companion object {

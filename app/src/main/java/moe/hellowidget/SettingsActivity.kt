@@ -108,7 +108,8 @@ class SettingsActivity : AppCompatActivity() {
             .putInt(EditorSettings.KEY_DARK_BG, editorDarkBg)
             .putInt(EditorSettings.KEY_DARK_TEXT, editorDarkText)
             .apply()
-        TextWidgetProvider.updateWidgets(this)
+        // 异步刷新：API 31+ 的刷新要读 DataStore，不能在设置页交互的主线程里同步读盘。
+        TextWidgetProvider.updateWidgetsAsync(this)
     }
 
     // ---------- 字号：点选列表 ----------

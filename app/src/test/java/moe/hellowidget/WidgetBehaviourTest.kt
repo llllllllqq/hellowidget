@@ -1,11 +1,14 @@
 package moe.hellowidget
 
 import android.app.Application
+import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetHostView
+import android.content.ComponentName
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.os.Looper
+import android.os.UserManager
 import android.util.TypedValue
 import android.view.LayoutInflater
 import android.view.MotionEvent
@@ -19,6 +22,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -29,6 +33,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.LooperMode
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * v8.5.0：小组件「整块可点」的新契约。
@@ -133,7 +138,8 @@ class WidgetBehaviourTest {
             .putInt(WidgetSettings.KEY_BG_ALPHA, 100)
             .commit()
 
-        val root = TextWidgetProvider.buildWidgetViews(app, appWidgetId = 7).apply(app, null)
+        val root = TextWidgetProvider.buildWidgetViews(app, appWidgetId = 7, content = "")
+            .apply(app, null)
         val list = root.findViewById<ListView>(R.id.widget_list)
 
         assertTrue("Provider 产出的根必须是 FrameLayout（widget_layout 的根）", root is FrameLayout)
@@ -224,7 +230,12 @@ class WidgetBehaviourTest {
 
         // RemoteViews 的集合适配器动作只对 AppWidgetHostView 生效（真实桌面就是这种父容器）。
         val hostView = AppWidgetHostView(app)
-        val root = TextWidgetProvider.buildWidgetViews(app, appWidgetId = 12).apply(app, hostView)
+        val displayText = runBlocking { loadWidgetDisplayText(app) }
+        val root = TextWidgetProvider.buildWidgetViews(
+            app,
+            appWidgetId = 12,
+            content = displayText
+        ).apply(app, hostView)
         val list = root.findViewById<ListView>(R.id.widget_list)
         val adapter = list.adapter
         assertNotNull("API 31+ 的列表必须直接带上集合项", adapter)
@@ -252,7 +263,8 @@ class WidgetBehaviourTest {
             .putInt(WidgetSettings.KEY_BG_ARGB, argb)
             .commit()
 
-        val root = TextWidgetProvider.buildWidgetViews(app, appWidgetId = 9).apply(app, null)
+        val root = TextWidgetProvider.buildWidgetViews(app, appWidgetId = 9, content = "")
+            .apply(app, null)
         assertEquals(
             "根容器必须拿到完整的 ARGB（v8.8.0 手动 RGBA 的 A 通道不能被丢掉）",
             argb,
@@ -295,6 +307,36 @@ class WidgetBehaviourTest {
 
         assertEquals(1, factory.getCount())
         assertNotNull("列表项视图必须能正常创建", factory.getViewAt(0))
+    }
+
+    @Test
+    fun asyncRefresh_readsContentOnIoThread_notOnTheCallingThread() {
+        // v8.8.3：保存后的 MainActivity 主线程、BroadcastReceiver.onReceive、JobService.onStartJob
+        // 都可能调用刷新；API 31+ 会读 DataStore，读盘不能发生在调用线程（主线程）。
+        val userManager = app.getSystemService(UserManager::class.java)
+        shadowOf(userManager).setUserUnlocked(true)
+        val manager = AppWidgetManager.getInstance(app)
+        shadowOf(manager).bindAppWidgetId(
+            31,
+            ComponentName(app, TextWidgetProvider::class.java)
+        )
+
+        val callerThread = Thread.currentThread()
+        val readThread = AtomicReference<Thread?>(null)
+        ContentStore.readOverride = {
+            readThread.set(Thread.currentThread())
+            ContentRead.Success("异步刷新")
+        }
+
+        val job = TextWidgetProvider.updateWidgetsAsync(app, intArrayOf(31))
+        runBlocking { job.join() }
+
+        assertNotNull("API 31+ 直接集合项必须读取内容", readThread.get())
+        assertNotSame(
+            "读盘不得发生在调用线程（主线程保存 / 广播 / JobService 回调）",
+            callerThread,
+            readThread.get()
+        )
     }
 
     // ---------- 工具 ----------

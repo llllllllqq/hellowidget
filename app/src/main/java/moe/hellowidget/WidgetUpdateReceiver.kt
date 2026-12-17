@@ -28,13 +28,13 @@ class WidgetUpdateReceiver : BroadcastReceiver() {
         }
         Log.i(TAG, "收到 $action，刷新小组件")
         val appContext = context.applicationContext
-        try {
-            TextWidgetProvider.updateWidgets(appContext)
-        } catch (e: Exception) {
-            Log.e(TAG, "立即刷新失败，等待延迟补刷", e)
-        } finally {
-            // 解锁完成 / 包替换时桌面宿主可能还没恢复，8 秒后再补一次。
-            WidgetRefreshJobService.schedule(appContext)
+        // 广播主线程不能同步读盘（API 31+ 刷新会读 DataStore）。goAsync 让广播在 IO
+        // 协程结束前保持存活；官方文档要求仍在约 10 秒内 finish，这里只把 IO 移出主线程。
+        val pending = goAsync()
+        // 解锁完成 / 包替换时桌面宿主可能还没恢复，8 秒后再补一次。
+        WidgetRefreshJobService.schedule(appContext)
+        TextWidgetProvider.updateWidgetsAsync(appContext).invokeOnCompletion {
+            pending?.finish()
         }
     }
 

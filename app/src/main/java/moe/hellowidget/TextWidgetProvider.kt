@@ -14,6 +14,14 @@ import android.widget.RemoteViews
 import android.widget.RemoteViews.RemoteCollectionItems
 import androidx.annotation.RequiresApi
 import androidx.annotation.VisibleForTesting
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /**
  * 小组件入口：把「背景 + 点击 + 列表数据」组装成 RemoteViews 交给桌面。
@@ -42,13 +50,15 @@ class TextWidgetProvider : AppWidgetProvider() {
         appWidgetManager: AppWidgetManager,
         appWidgetIds: IntArray
     ) {
-        try {
-            updateWidgets(context, appWidgetIds)
-        } catch (e: Exception) {
-            Log.e(TAG, "立即刷新小组件失败，等待延迟补刷", e)
-        } finally {
-            // 解锁/桌面恢复的窗口可能没过完；固定 id 的一次性任务在 8 秒后再补一次。
-            WidgetRefreshJobService.schedule(context)
+        // onUpdate 由系统在广播主线程回调。API 31+ 刷新要读 DataStore，不能在这里同步
+        // 阻塞主线程；用 goAsync 把广播保活到 IO 协程结束（官方文档：仍须在约 10 秒内
+        // finish，只是允许把磁盘 IO 移出主线程，见 BroadcastReceiver.goAsync）。
+        val pending = goAsync()
+        val appContext = context.applicationContext
+        // 解锁/桌面恢复的窗口可能没过完；固定 id 的一次性任务在 8 秒后再补一次。
+        WidgetRefreshJobService.schedule(appContext)
+        updateWidgetsAsync(appContext, appWidgetIds).invokeOnCompletion {
+            pending?.finish()
         }
     }
 
@@ -59,57 +69,93 @@ class TextWidgetProvider : AppWidgetProvider() {
 
         private const val TAG = "TextWidgetProvider"
 
+        /**
+         * 串行化刷新，保证两次快速保存不会出现「旧内容最后写入」。
+         * 只保护内容读取 + RemoteViews 更新这一小段，不覆盖调用方。
+         */
+        private val refreshMutex = Mutex()
+
         /** 根容器点击（打开应用）与列表项模板点击用不同 requestCode，避免两个 PendingIntent 互相复用 */
         private const val REQUEST_OPEN_APP_ROOT = 0
         private const val REQUEST_OPEN_APP_ITEM = 1
 
         /**
-         * 刷新所有已添加的桌面小组件。
-         * 可从 [MainActivity.saveContent]、[SettingsActivity.persist]、
-         * [WidgetUpdateReceiver]（包更新 / 开机完成）与系统 `APPWIDGET_UPDATE` 调用。
+         * 刷新所有已添加的桌面小组件（挂起函数，在 IO 线程执行）。
+         *
+         * 调用方如果是主线程 / 广播 / JobService，必须用 [updateWidgetsAsync]，不要直接
+         * 用 runBlocking 等待：API 31+ 要读 DataStore，不能把磁盘 IO 放在主线程。
          *
          * API 31+ 在更新前只读一次内容，把列表项直接塞进 RemoteViews；
          * API 24–30 仍只更新 RemoteViews，然后通知框架重新读取 [TextWidgetService]。
          */
-        fun updateWidgets(context: Context, appWidgetIds: IntArray? = null) {
-            // 解锁前 AppWidgetManager 会抛 "User 0 must be unlocked for widgets to be
-            // available"；此时不能硬调，排一次解锁后的延迟刷新。
-            if (!isUserUnlocked(context)) {
-                Log.i(TAG, "用户尚未解锁，跳过立即刷新并排期补刷")
-                WidgetRefreshJobService.schedule(context)
-                return
+        suspend fun updateWidgets(context: Context, appWidgetIds: IntArray? = null) {
+            val appContext = context.applicationContext
+            withContext(Dispatchers.IO) {
+                refreshMutex.withLock {
+                    // 解锁前 AppWidgetManager 会抛 "User 0 must be unlocked for widgets to be
+                    // available"；此时不能硬调，排一次解锁后的延迟刷新。
+                    if (!isUserUnlocked(appContext)) {
+                        Log.i(TAG, "用户尚未解锁，跳过立即刷新并排期补刷")
+                        WidgetRefreshJobService.schedule(appContext)
+                        return@withLock
+                    }
+
+                    val manager = AppWidgetManager.getInstance(appContext)
+                    val ids = appWidgetIds
+                        ?: manager.getAppWidgetIds(
+                            ComponentName(appContext, TextWidgetProvider::class.java)
+                        )
+
+                    if (ids.isEmpty()) {
+                        Log.i(TAG, "没有已添加的小组件，跳过刷新")
+                        return@withLock
+                    }
+
+                    Log.i(
+                        TAG,
+                        "刷新小组件：ids=${ids.size} direct=${Build.VERSION.SDK_INT >= Build.VERSION_CODES.S}"
+                    )
+
+                    val directContent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        loadWidgetDisplayText(appContext)
+                    } else {
+                        null
+                    }
+
+                    ids.forEach { id ->
+                        manager.updateAppWidget(
+                            id,
+                            buildWidgetViews(appContext, id, directContent)
+                        )
+                    }
+
+                    // API 31+ 的文字已经在 RemoteViews 里，不再走已弃用的
+                    // notifyAppWidgetViewDataChanged（Android 17 转换路径还会额外自绑定服务）。
+                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+                        manager.notifyAppWidgetViewDataChanged(ids, R.id.widget_list)
+                    }
+                }
             }
+        }
 
-            val manager = AppWidgetManager.getInstance(context)
-            val ids = appWidgetIds
-                ?: manager.getAppWidgetIds(
-                    ComponentName(context, TextWidgetProvider::class.java)
-                )
-
-            if (ids.isEmpty()) {
-                Log.i(TAG, "没有已添加的小组件，跳过刷新")
-                return
-            }
-
-            Log.i(
-                TAG,
-                "刷新小组件：ids=${ids.size} direct=${Build.VERSION.SDK_INT >= Build.VERSION_CODES.S}"
-            )
-
-            val directContent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                loadWidgetDisplayText(context)
-            } else {
-                null
-            }
-
-            ids.forEach { id ->
-                manager.updateAppWidget(id, buildWidgetViews(context, id, directContent))
-            }
-
-            // API 31+ 的文字已经在 RemoteViews 里，不再走已弃用的
-            // notifyAppWidgetViewDataChanged（Android 17 转换路径还会额外自绑定服务）。
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
-                manager.notifyAppWidgetViewDataChanged(ids, R.id.widget_list)
+        /**
+         * 异步刷新入口：立即返回 [Job]，读盘与 AppWidgetManager 调用都在 IO 线程完成。
+         *
+         * 用独立的协程作用域而不是某个页面 / 广播的生命周期：保存后页面可能立刻销毁，
+         * 小组件刷新仍应完成。协程内部捕获异常并记录，避免单个刷新失败冒泡成进程崩溃；
+         * 调用方（广播）可以用返回的 [Job] 决定何时 `PendingResult.finish()`。
+         */
+        fun updateWidgetsAsync(context: Context, appWidgetIds: IntArray? = null): Job {
+            val appContext = context.applicationContext
+            val ids = appWidgetIds?.copyOf()
+            return CoroutineScope(Dispatchers.IO).launch {
+                try {
+                    updateWidgets(appContext, ids)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.e(TAG, "异步刷新小组件失败", e)
+                }
             }
         }
 
@@ -121,13 +167,14 @@ class TextWidgetProvider : AppWidgetProvider() {
          * 这条只能通过 apply 后的视图树来钉住，见 `WidgetBehaviourTest`。
          *
          * @param content 仅 API 31+ 使用；由 [updateWidgets] 批量读一次后传入。
-         *   测试或旧调用点不传时，API 31+ 会自行读一次；API 24–30 不读（内容由服务提供）。
+         *   API 31+ 必须传入（非 null），这样本函数不会在调用线程上偷偷同步读盘；
+         *   API 24–30 可为 null（内容由服务提供）。
          */
         @VisibleForTesting
         internal fun buildWidgetViews(
             context: Context,
             appWidgetId: Int,
-            content: String? = null
+            content: String?
         ): RemoteViews =
             RemoteViews(context.packageName, R.layout.widget_layout).apply {
                 // 背景画在根容器上：列表只有内容那么高，其余面积由根绘制（颜色含透明度）
@@ -138,7 +185,9 @@ class TextWidgetProvider : AppWidgetProvider() {
                 )
 
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    val displayText = content ?: loadWidgetDisplayText(context)
+                    val displayText = requireNotNull(content) {
+                        "API 31+ 必须由调用方在 IO 线程读取内容后传入，不能在这里同步读盘"
+                    }
                     setRemoteAdapter(
                         R.id.widget_list,
                         buildRemoteCollectionItems(context, displayText)

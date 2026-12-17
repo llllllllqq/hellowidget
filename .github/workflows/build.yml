@@ -220,7 +220,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api-level: [ 35, 36 ]
+        # v8.8.3：只保留 targetSdk 所在的 API 36 档。
+        # release 冒烟只验证「R8/资源收缩后的包能不能启动」，不是平台行为矩阵；
+        # API 35 档每次都多启动一个模拟器（约 1.5 分钟），但不增加对 release 包的新判断。
+        api-level: [ 36 ]
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -278,17 +281,19 @@ jobs:
     name: Instrumented Tests (emulator API ${{ matrix.api-level }})
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    # v8.0：矩阵改为 API 35 + API 36。
-    #   * API 35（Android 15）= 系统**强制**边到边 + dataSync 前台服务 6h/24h 上限（Service.onTimeout）；
-    #   * API 36（Android 16）= targetSdk 36 的行为变更：预测性返回默认开启（onBackPressed 不再被调用，
-    #     必须验证我们基于 onBackPressedDispatcher 的「返回即保存」路径）、边到边 opt-out 被彻底禁用、
-    #     elegantTextHeight 被忽略；
-    #   * 原先的 API 34 档不再单开模拟器：它关心的「未强制边到边 + 显式 enableEdgeToEdge()」等价路径，
-    #     由 JVM 侧的 Robolectric 用例（全部 @Config(sdk = [34])）继续覆盖。
+    # v8.8.3：模拟器矩阵从 API 35 + API 36 收缩为只跑 API 36。
+    #   * API 36（Android 16）是 targetSdk 所在档，覆盖预测性返回默认开启（onBackPressed 不再被
+    #     调用，必须验证 onBackPressedDispatcher 的「返回即保存」路径）、边到边 opt-out 被彻底
+    #     禁用、elegantTextHeight 被忽略，以及 targetSdk 35+ 的强制边到边与 IME insets；
+    #   * API 35（Android 15）原先只额外覆盖 15 运行时本身：强制边到边在 API 36 同样存在，
+    #     dataSync 的 6h 上限不适用于本应用（API 34+ 已改用 shortService）。代价是失去
+    #     Android 15 真机运行时的独立信号——若未来出现只在 15 复现的问题，再按证据加回；
+    #   * 两档原本并行，去掉 35 档对总墙钟只省约 20 秒，但每次运行少一个模拟器 job（约 4 分钟）；
+    #     若未来出现只在 API 35 复现的问题，再按证据把该档加回来。
     strategy:
       fail-fast: false
       matrix:
-        api-level: [ 35, 36 ]
+        api-level: [ 36 ]
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4

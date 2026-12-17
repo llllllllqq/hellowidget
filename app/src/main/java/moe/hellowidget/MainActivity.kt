@@ -998,7 +998,7 @@ class MainActivity : AppCompatActivity() {
             // 这个队可能排得很久，等真正去 startForegroundService 时窗口已经关了。
             //
             // 现在：写盘 → 排兜底任务 → **立刻**请求前台服务，全部在 IO 线程上顺序完成；
-            // 真正需要主线程的东西（小组件、Toast、finish()）留在下面的 withContext 里。
+            // 真正需要主线程的东西（Toast、finish()）留在下面的 withContext 里。
             // ------------------------------------------------------------------
             val startedSync = if (ok && syncTrigger != null) {
                 SyncLauncher.request(appContext, syncTrigger)
@@ -1009,14 +1009,16 @@ class MainActivity : AppCompatActivity() {
                 TAG,
                 "保存完成：reason=${reason.token} 写盘=$ok trigger=$syncTrigger 已启动同步=$startedSync"
             )
+            // 无论成功与否都刷新小组件（失败时小组件继续显示磁盘上的旧内容，保持一致）。
+            // v8.8.3：刷新改到独立 IO 协程里（API 31+ 会读 DataStore），不占主线程；
+            // 页面随后销毁也不影响这次刷新。
+            TextWidgetProvider.updateWidgetsAsync(appContext)
 
             withContext(Dispatchers.Main) {
                 if (!ok) {
                     // 写盘失败：允许后续离开时机重试，避免只剩内存里这一份
                     savedOnLeave = false
                 }
-                // 无论成功与否都刷新小组件（失败时小组件继续显示磁盘上的旧内容，保持一致）
-                TextWidgetProvider.updateWidgets(appContext)
 
                 // 2026-12-06 审计 C-02 残余：写盘失败提示只给**仍在前台**的页面看。
                 // 保存是异步的，期间用户可能已按 Home；此时 Activity 已 STOPPED，再把

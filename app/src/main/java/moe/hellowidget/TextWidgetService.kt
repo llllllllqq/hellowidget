@@ -51,9 +51,13 @@ class TextWidgetService : RemoteViewsService() {
          * v8.4.0：读盘失败不再当成"空便签"——那会让用户以为内容没了。现在失败时
          * 明确显示「内容读取失败」提示，等下次数据变化（应用里保存成功后
          * `notifyAppWidgetViewDataChanged`）再重试。
+         *
+         * v8.8.3：`RemoteViewsFactory` 是系统回调的同步接口，这里仍在 binder 线程
+         * `runBlocking`；API 31+ 的 Provider 路径已经改在 IO 协程里读取，
+         * 不要让这里的阻塞读回到主线程。
          */
         private fun reload() {
-            content = loadWidgetDisplayText(context)
+            content = runBlocking { loadWidgetDisplayText(context) }
         }
 
         override fun onDestroy() {
@@ -81,9 +85,12 @@ class TextWidgetService : RemoteViewsService() {
  *
  * 这个 helper 同时服务 API 24–30 的 [TextWidgetService] 与 API 31+ 的直接集合项；
  * 两套路径必须显示完全相同的文案，否则同一份数据会在不同 Android 版本上表现不一致。
+ *
+ * v8.8.3：改为挂起函数，由 [TextWidgetService] 的 binder 线程（`runBlocking`）和
+ * API 31+ 的 IO 协程调用；调用方自己决定线程，避免在保存主线程 / 广播主线程里读盘。
  */
-internal fun loadWidgetDisplayText(context: Context): String =
-    when (val read = runBlocking { ContentStore.readResult() }) {
+internal suspend fun loadWidgetDisplayText(context: Context): String =
+    when (val read = ContentStore.readResult()) {
         is ContentRead.Success -> read.text.ifBlank { context.getString(R.string.widget_empty_hint) }
         is ContentRead.Failed -> context.getString(R.string.widget_read_failed)
     }
