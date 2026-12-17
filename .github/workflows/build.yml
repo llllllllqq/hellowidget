@@ -25,11 +25,63 @@ concurrency:
 
 jobs:
 
+  # ---------- 0. 变更分类：纯文档 push 只保留 quality，跳过程序构建/模拟器/冒烟/发布 ----------
+  changes:
+    name: Classify changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      docs_only: ${{ steps.classify.outputs.docs_only }}
+      publish_release: ${{ steps.classify.outputs.publish_release }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          # 需要 event.before..HEAD 的完整改动路径；push 事件必须有完整历史。
+          fetch-depth: 0
+
+      - name: Classify changed paths
+        id: classify
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          EVENT_BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          docs_only=false
+          publish_release=false
+          if [ "$EVENT_NAME" = "push" ]; then
+            # 仅当本次 push 含 app/构建输入时才允许发布；无法判断时保守发布。
+            publish_release=true
+            if [ -n "$EVENT_BEFORE" ] && [ "$EVENT_BEFORE" != "0000000000000000000000000000000000000000" ] && git cat-file -e "${EVENT_BEFORE}^{commit}" 2>/dev/null; then
+              CHANGED_FILE="$RUNNER_TEMP/changed-files.z"
+              if git diff --name-only -z --no-renames "$EVENT_BEFORE" "$GITHUB_SHA" > "$CHANGED_FILE"; then
+                publish_release=false
+                if [ -s "$CHANGED_FILE" ]; then
+                  docs_only=true
+                  while IFS= read -r -d '' file; do
+                    case "$file" in
+                      # 纯文档：不构建 APK、不跑模拟器 / release 冒烟，只保留 quality 校验。
+                      *.md|LICENSE|docs/*|.agents/*) ;;
+                      # .github 是 CI 自身配置，不算纯文档；它仍要验证 build/test，但不需要发版。
+                      .github/*) docs_only=false ;;
+                      *) docs_only=false; publish_release=true; break ;;
+                    esac
+                  done < "$CHANGED_FILE"
+                fi
+              else
+                echo "::warning::无法比较 $EVENT_BEFORE..$GITHUB_SHA，按非纯文档处理并保守发布 Release"
+              fi
+            else
+              echo "::warning::缺少可比较的 event.before，按非纯文档处理并保守发布 Release"
+            fi
+          fi
+          echo "docs_only=$docs_only" >> "$GITHUB_OUTPUT"
+          echo "publish_release=$publish_release" >> "$GITHUB_OUTPUT"
+          echo "Changes: docs_only=$docs_only publish_release=$publish_release"
+
   # ---------- 1. 质量门禁：Lint + JVM 单元测试 ----------
   quality:
     name: Lint & Unit Tests
-    outputs:
-      publish_release: ${{ steps.release_gate.outputs.publish_release }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -39,36 +91,6 @@ jobs:
           # check_commits.py 需要 base..HEAD；默认 depth=1 会让 base 不在本地历史里，
           # 脚本只能跳过检查。质量 job 用完整历史，代价只有几秒。
           fetch-depth: 0
-
-      # 纯文档 / CI 配置 push 只跳过 release；quality/build/instrumented/release-smoke
-      # 照常运行（用户明确要求：校验不能少）。放在 quality 是因为它已有全历史 checkout，
-      # 且 release 已经依赖 quality，不必再加一个 job。
-      - name: Decide whether to publish a release
-        id: release_gate
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        env:
-          EVENT_BEFORE: ${{ github.event.before }}
-        run: |
-          set -euo pipefail
-          publish=true
-          if [ -n "$EVENT_BEFORE" ] && [ "$EVENT_BEFORE" != "0000000000000000000000000000000000000000" ] && git cat-file -e "${EVENT_BEFORE}^{commit}" 2>/dev/null; then
-            CHANGED_FILE="$RUNNER_TEMP/release-changed-files.z"
-            if git diff --name-only -z --no-renames "$EVENT_BEFORE" "$GITHUB_SHA" > "$CHANGED_FILE"; then
-              publish=false
-              while IFS= read -r -d '' file; do
-                case "$file" in
-                  # README/LICENSE/PRIVACY/THIRD_PARTY_NOTICES 虽会进关于页资产，仍属于文档；
-                  # 带版本号的那次 push 会正常发布它们，单独推文档不应发新版。
-                  *.md|LICENSE|docs/*|.agents/*|.github/*) ;;
-                  *) publish=true; break ;;
-                esac
-              done < "$CHANGED_FILE"
-            else
-              echo "::warning::无法比较 $EVENT_BEFORE..$GITHUB_SHA，保守发布 Release"
-            fi
-          fi
-          echo "publish_release=$publish" >> "$GITHUB_OUTPUT"
-          echo "Release publish_release=$publish"
 
       - name: Set up JDK 21
         uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
@@ -154,6 +176,8 @@ jobs:
   # ---------- 2. 构建 Debug / Release APK ----------
   build:
     name: Build APKs
+    needs: [ changes ]
+    if: needs.changes.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -246,7 +270,8 @@ jobs:
   # 复用 build job 的 apks 产物：只有签名包才装得上，fork PR 的未签名包会跳过而不是失败。
   release-smoke:
     name: Release APK Smoke (API ${{ matrix.api-level }})
-    needs: [ build ]
+    needs: [ build, changes ]
+    if: needs.changes.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -311,6 +336,8 @@ jobs:
   # 因此 v7.1 起在 CI 的模拟器上跑 androidTest；发布必须等它通过。
   instrumented:
     name: Instrumented Tests (emulator API ${{ matrix.api-level }})
+    needs: [ changes ]
+    if: needs.changes.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     # v8.8.3：模拟器矩阵从 API 35 + API 36 收缩为只跑 API 36。
@@ -414,9 +441,9 @@ jobs:
   # ---------- 4. 发布 Release（仅 main 分支 push） ----------
   release:
     name: Publish GitHub Release
-    # 纯文档 / CI 配置 push 只跳过本 job；前四个校验 job 仍由 main push 触发。
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.quality.outputs.publish_release == 'true'
-    needs: [ quality, build, instrumented, release-smoke ]
+    # 纯文档 / 仅 CI 配置 push 跳过本 job；非纯文档 push 才跑完整校验并发布。
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changes.outputs.publish_release == 'true'
+    needs: [ changes, quality, build, instrumented, release-smoke ]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

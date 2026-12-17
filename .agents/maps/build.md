@@ -2,7 +2,7 @@
 
 > 静态现状快照，不是决策历史。决策见 `.agents/decisions/build.md`。
 > Verified: 2026-12-05
-> Maintained: 2026-12-17（未全量复核：模拟器矩阵收缩为仅 API 36（v8.8.3）；纯文档 / CI push 跳过 release）
+> Maintained: 2026-12-17（未全量复核：模拟器矩阵收缩为仅 API 36（v8.8.3）；纯文档 push 只保留 quality）
 
 ## 职责
 
@@ -37,22 +37,23 @@
 - `push` 到 `main`、`push` 到 `qa/**`、`pull_request` → `main`、`workflow_dispatch`。
 - 并发控制：`concurrency.group = build-<workflow>-<ref>`，`cancel-in-progress: true`。
 - 权限：全局 `contents: read`；仅 `release` job 单独申请 `contents: write`。
-- Job 组成：`quality`、`build`、`instrumented`（矩阵 `[36]`）、`release-smoke`（矩阵 `[36]`）、`release`。
-- 触发差异：`qa/**` 跑前四个 job 但**不发版**；`main` push 且改动含非文档 / CI 文件才额外跑 `release`（纯文档 / `.github` 改动仍跑前四个，release 跳过）；PR 因无 secrets 产出未签名 release 包，流程不失败。
+- Job 组成：`changes`（变更分类）、`quality`、`build`、`instrumented`（矩阵 `[36]`）、`release-smoke`（矩阵 `[36]`）、`release`。
+- 触发差异：`changes` 在所有事件运行；纯文档 push（全部改动为 `*.md` / `LICENSE` / `docs/` / `.agents/`）令 `docs_only=true`，只保留 `quality`，`build` / `instrumented` / `release-smoke` / `release` 跳过；`.github/` 改动不算纯文档（仍跑全套校验）但 `publish_release=false`；`main` push 且改动含非文档 / CI 文件才允许 `release`；PR 因无 secrets 产出未签名 release 包，流程不失败。
 
 ## 数据流 / 生命周期（CI 流水线）
 
 ```
-quality ──┐
-build ────┼─→ (artifact: apks) ──→ release-smoke ──┐
-instrumented(36) ─────────────────────────────────┴─→ release（仅 push main）
+changes ──┬─→ quality（所有事件；纯文档 push 也只跑它）
+          ├─→ build ──→ release-smoke（docs_only != true）
+          ├─→ instrumented(36)（docs_only != true）
+          └─→ release（仅 push main 且 publish_release == true；仍需 quality/build/instrumented/release-smoke 全绿）
 ```
 
 - `quality`：解析 runner 自带 SDK（写 `local.properties` 的 `sdk.dir`）→ `./gradlew --version` → `python3 tools/check_knowledge.py` → `python3 tools/check_commits.py <base> HEAD` → `:app:lintDebug` → `:app:testDebugUnitTest`（Robolectric 运行时从 Google 的 Maven Central 镜像拉 `android-all-instrumented`，避开 `repo1.maven.org` 对 hosted runner 的 429）→ 打印 Lint 严重度/规则统计与 `tests=/skipped=/failures=/errors=` → 上传 `quality-reports`。
 - `build`：`secrets.KEYSTORE_BASE64` 解到 `$RUNNER_TEMP/hello-release.keystore`（不进工作区）→ `assembleDebug` → `assembleRelease` → `python3 .github/scripts/check_about_assets.py <release apk>` → 清理 keystore → `aapt2 dump badging` 留证 → 上传 `apks`。
-- `release-smoke`：`needs: [build]` → 下载 `apks` → 放开 `/dev/kvm` → 模拟器 **API 36** 执行一次 `release_smoke.sh` → 上传 `release-smoke-api<API>/` 截图。
+- `release-smoke`：`needs: [build, changes]`、`if: needs.changes.outputs.docs_only != 'true'` → 下载 `apks` → 放开 `/dev/kvm` → 模拟器 **API 36** 执行一次 `release_smoke.sh` → 上传 `release-smoke-api<API>/` 截图。
 - `instrumented`：矩阵 **API 36**，`fail-fast: false`；放开 KVM → 模拟器执行 `run_webdav_e2e.sh`；脚本内先起 8080（标准 WebDAV）与 8081（`--nutstore`）两台桩服务器，再 `settings put secure show_ime_with_hard_keyboard 1`，然后 `./gradlew :app:connectedDebugAndroidTest` 并传四个 instrumentation 参数（`webdavUrl` / `webdavControlUrl` / `webdavNutstoreUrl` / `webdavNutstoreControlUrl`，模拟器侧均为 `10.0.2.2`）；随后打印两台桩的请求日志、`adb pull` 测试自拍截图、补拍顶栏与「高刘海」截图、`uiautomator` 走查关于页截图、导出同步相关 logcat。
-- `release`：`if` 要求 `github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.quality.outputs.publish_release == 'true'`，`needs: [quality, build, instrumented, release-smoke]`（`fetch-depth: 0` 以读取历史 tag）；`quality` 在 main push 对比 `event.before..HEAD`，改动全部是 `*.md` / `LICENSE` / `docs/` / `.agents/` / `.github/` 时输出 false，只跳过 release，其余 job 照常；用 `sed` 从 `gradle.properties` 读出 `versionName`/`versionCode`，tag=`v<versionName>`，标题 `HelloWidget v<versionName>`；先跑 `python3 .github/scripts/check_release_version.py`（versionCode 递增 + tag 不被旧提交占用），再 `apksigner verify --print-certs` 校验签名并把证书 SHA-256 与 `vars.RELEASE_CERT_SHA256`（未配置时回退当前证书）比对，最后 `softprops/action-gh-release` **只上传 `dist/**/app-release.apk`**（debug 包只留在 workflow artifact `apks`，不作为发行物），`generate_release_notes` 与 `make_latest` 均开启。
+- `release`：`if` 要求 `github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changes.outputs.publish_release == 'true'`，`needs: [changes, quality, build, instrumented, release-smoke]`（`fetch-depth: 0` 以读取历史 tag）；`changes` 在 push 上对比 `event.before..HEAD`：改动全为 `*.md` / `LICENSE` / `docs/` / `.agents/` 时 `docs_only=true`、跳过构建与测试；含 `.github/` 改动时 `docs_only=false`（跑全套校验）但 `publish_release=false`；含 app/构建输入才 `publish_release=true`；用 `sed` 从 `gradle.properties` 读出 `versionName`/`versionCode`，tag=`v<versionName>`，标题 `HelloWidget v<versionName>`；先跑 `python3 .github/scripts/check_release_version.py`（versionCode 递增 + tag 不被旧提交占用），再 `apksigner verify --print-certs` 校验签名并把证书 SHA-256 与 `vars.RELEASE_CERT_SHA256`（未配置时回退当前证书）比对，最后 `softprops/action-gh-release` **只上传 `dist/**/app-release.apk`**（debug 包只留在 workflow artifact `apks`，不作为发行物），`generate_release_notes` 与 `make_latest` 均开启。
 - 关于页生成链：`README.md` + `LICENSE` + `THIRD_PARTY_NOTICES.md` + `PRIVACY.md` → `GenerateAboutAssets` → `tools/md2html.py` → `build/generated/aboutAssets/<variant>/` → `mergeAssets` → APK 内 `assets/readme.html`、`assets/readme.md`。
 
 ## 依赖

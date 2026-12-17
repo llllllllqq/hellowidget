@@ -18,6 +18,7 @@
 - **D11** — 发布门禁补齐：API 36 release 冒烟、versionCode/tag 单调性、证书变量、aapt2 版本排序（2026-12-06）
 - **D12** — CI 模拟器矩阵收缩为仅 API 36（instrumented 与 release-smoke）；替代 D3/D7/D11 中 API 35/36 双档的部分（v8.8.3）
 - **D13** — 纯文档 / CI 配置 push 只跳过 release，quality/build/instrumented/release-smoke 照常；门槛由 quality 的 `publish_release` 输出提供（2026-12-17）
+- **D14** — 纯文档 push 只保留 quality（+ changes 分类），跳过 build/instrumented/release-smoke/release；`.github/` 改动仍跑全套校验但不发版（2026-12-17）
 
 ## 详细
 
@@ -154,3 +155,14 @@
 - **Tradeoffs**：纯文档 / `.github` push 仍跑 build、instrumented、release-smoke（用户要求校验不能少）；README/LICENSE/PRIVACY/THIRD_PARTY_NOTICES 虽进关于页资产，单独改动不算发布，带版本号时一起发布；新增非发布目录需维护白名单。
 - **Watch out**：`event.before` 全零或对象不可得时保守发布；不要改成 workflow 级 `paths-ignore`；`publish_release` 是字符串，按 `'true'` 比较。
 - **Source**：2026-12-17 用户要求、`.github/workflows/build.yml`、`.github/scripts/check_release_version.py`、D6
+
+### D14: 纯文档 push 只保留 quality 校验
+
+- **What**：新增 `changes` job 输出 `docs_only` / `publish_release`；改动全为文档时 `build`/`instrumented`/`release-smoke`/`release` 跳过，只跑 `quality`（和 `changes` 自身）；`.github/` 改动仍跑全套校验但 `publish_release=false`；`quality` 不受门控。
+- **Why**：2026-12-17 用户指出纯文档 push 不需要构建 APK、模拟器、冒烟（run 50043358868 跑了 4/5 job）；D13 只跳过 release，范围过宽。
+- **Alternatives**：继续全跑（用户拒绝）；workflow 级 `paths-ignore`（quality 也没了）；把 `.github` 算纯文档（workflow 改动将无人验证）。
+- **Chosen**：`changes` 统一分类，quality 始终跑，其余 job 按两个输出门控。
+- **SUPERSEDES**：D13 中「quality/build/instrumented/release-smoke 仍全跑」「由 quality 输出 publish_release」；D13 跳过 release 的结论保留。
+- **Tradeoffs**：所有事件多一个轻量 `changes` job；纯文档不重建 APK（README 等关于页资产要等下次非纯文档构建）；`.github` 改动跑全套但不发版。
+- **Watch out**：`build`/`instrumented`/`release-smoke` 的 `if` 依赖 `needs.changes.outputs.docs_only`；不要把 `.github` 并进 `docs_only`，否则 workflow 改动无 CI。
+- **Source**：2026-12-17 用户反馈、run 50043358868、`.github/workflows/build.yml`
