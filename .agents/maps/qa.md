@@ -2,7 +2,7 @@
 
 > 静态现状快照，不是决策历史。决策见 `.agents/decisions/build.md`（测试策略与发布一同记录）。
 > Verified: 2026-12-05
-> Maintained: 2026-12-17（未全量复核：v8.8.3 新增异步刷新线程断言，仪器化只跑 API 36）
+> Maintained: 2026-12-17（未全量复核：v8.8.4 新增退出等待刷新断言，仪器化只跑 API 36）
 
 ## 职责
 
@@ -23,7 +23,7 @@
 | `SyncRetryTest` | 同上 | 持久化 JobScheduler 任务：单实例、网络约束、指数退避、5 次预算、`onStopJob`/`runOnce` 单轮只记一次、清单声明与权限 |
 | `SyncSettingsTest` / `SyncDebugCopyTest` / `SyncConfigTest` | 同上 | 哈希基线语义、URL 规范化、状态块长按复制 |
 | `TlsPinningTest` | 同上 | 真 TLS 握手 + 直接调用 `PinningTrustManager`：自签名拒绝并回报真实指纹、确认后放行、错指纹仍拒、系统信任锚免 pin |
-| `WidgetBehaviourTest` | 同上 | 点击挂在根容器、列表 `wrap_content`、长内容内滚、字号按应用 `displayMetrics` 算 px、异步刷新读盘不在调用线程 |
+| `WidgetBehaviourTest` | 同上 | 点击挂在根容器、列表 `wrap_content`、长内容内滚、字号按应用 `displayMetrics` 算 px、异步刷新读盘不在调用线程、返回键退出等刷新提交后才 finish |
 | `MainActivityTopBarTest` / `MainActivitySaveGateTest` / `MainActivityUndo*Test` / `MainActivityWriteFailureTest` | 同上 | 56dp 顶栏抗高 inset、保存闸门（读盘未完成不得写空内容）、撤回无限深度与重建竞态、写盘失败不关窗且后台不补弹 Toast |
 | `sync/SyncWindowRetryTest` | `app/src/test/java/moe/hellowidget/sync/` | 前台窗口内快速重试的纯逻辑（不碰 Android、不碰网络） |
 | `StubHttpServer` | `app/src/test/java/moe/hellowidget/` | JVM 桩服务器：真 `ServerSocket`，传 `SSLContext` 即变 HTTPS；一个连接一个请求 |

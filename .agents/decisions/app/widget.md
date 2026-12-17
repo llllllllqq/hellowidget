@@ -1,7 +1,7 @@
 # app/widget Decisions
 
 > 快照，真相源是 git 历史与 `CHANGELOG.md`。新决策追加，不改写历史。
-> Last distilled: 2026-12-17 (v8.8.3)
+> Last distilled: 2026-12-17 (v8.8.4)
 
 ## 约束索引
 
@@ -15,6 +15,7 @@
 - **D8** — API 31+ 用 `RemoteCollectionItems` 直接携带列表项；增加 `BOOT_COMPLETED` 补刷（v8.8.1）
 - **D9** — 解锁/桌面恢复窗口后用一次性延迟 Job 再补刷；未解锁时不调用 AppWidgetManager（v8.8.2）
 - **D10** — 刷新全面移出主线程：`updateWidgets` 改挂起 + IO/Mutex，广播 `goAsync`，JobService 异步 `jobFinished`（v8.8.3；替代 D8/D9 中保留同步读盘与不异步的部分）
+- **D11** — 退出路径必须等待刷新提交后再 finish；`MainActivity.saveContent` 改回 await `updateWidgets`，不再 fire-and-forget（v8.8.4；替代 D10 中 `MainActivity` 异步启动的部分）
 
 ## 详细
 
@@ -122,3 +123,15 @@
 - **Tradeoffs**：异步刷新可能比同步晚几毫秒落到桌面，但保存/广播回调不再等待读盘；`goAsync()` 不延长广播约 10 秒上限（极端慢 IO 仍可能超时，延迟任务继续作为兜底）；每个异步入口创建独立 `CoroutineScope(Dispatchers.IO)`，无新依赖/权限；API 24–30 的 `RemoteViewsFactory` 仍在 binder 线程 `runBlocking` 读盘。
 - **Watch out**：不能在 `onUpdate` / `onReceive` 里再次同步调用 `updateWidgets`；调用 `PendingResult.finish()` 必须恰好一次；`WidgetRefreshJobService.onStopJob` 被系统调用后不能再调用 `jobFinished`（官方语义）；`buildWidgetViews` 的 API 31+ 分支不得恢复 `content == null` 的同步读盘 fallback；不要去掉 `refreshMutex`，否则两次快速保存可能让旧内容后写。
 - **Source**：v8.8.3 用户代码审查、`TextWidgetProvider.kt`、`TextWidgetService.kt`、`WidgetUpdateReceiver.kt`、`WidgetRefreshJobService.kt`、`MainActivity.kt`、`SettingsActivity.kt`、`WidgetBehaviourTest.kt`、`kb://android/develop/background-work/background-tasks/broadcasts/index`
+
+
+### D11: 退出前等待刷新提交
+
+- **What**：`MainActivity.saveContent` 在 IO 续体 await `updateWidgets`，提交后才回主线程 `onDone`（返回键 `finish()`、跳设置页 `startActivity()`）；`SettingsActivity` 仍异步；`updateWidgetsAsync` KDoc 禁止用于退出前刷新；新增 `小组件更新已提交` 日志与 `backExit_waitsForWidgetRefresh_beforeFinish` 回归。
+- **Why**：v8.8.3 fire-and-forget 先回主线程，`finish()` 可能早于刷新提交；cached 进程可被系统随时冻结/回收（官方《Processes and app lifecycle》），更新丢失后只能等下次退出；v8.8.2 在 `onDone` 前完成刷新，此前无此症状。
+- **Alternatives**：继续 fire-and-forget；退出时 `runBlocking`；每次保存排延迟 Job（增加唤醒，且不能替代立即刷新）；前台服务。
+- **Chosen**：退出路径 await，失败不阻塞；设置页保留异步。
+- **SUPERSEDES**：D10 中 `MainActivity` 异步启动刷新的部分。
+- **Tradeoffs**：退出多等一次刷新提交（通常几毫秒）；Home / 最近任务仍可能在提交前冻结（未加 Job 兜底）；设置页变更仍异步。
+- **Watch out**：不要换回 `updateWidgetsAsync`；不要在 `withContext(Main)` 内 await；异常必须捕获后继续 `onDone`。
+- **Source**：v8.8.4 用户反馈、`kb://android/guide/components/activities/process-lifecycle`、`MainActivity.kt`、`TextWidgetProvider.kt`、`WidgetBehaviourTest.kt`
