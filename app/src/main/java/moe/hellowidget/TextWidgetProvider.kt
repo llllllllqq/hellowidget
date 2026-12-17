@@ -113,16 +113,19 @@ class TextWidgetProvider : AppWidgetProvider() {
                         return@withLock
                     }
 
-                    Log.i(
-                        TAG,
-                        "刷新小组件：ids=${ids.size} direct=${Build.VERSION.SDK_INT >= Build.VERSION_CODES.S}"
-                    )
-
                     val directContent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                         loadWidgetDisplayText(appContext)
                     } else {
                         null
                     }
+
+                    // 只记录长度与 hashCode，不打印正文；用于把「保存完成」与「刷新小组件」
+                    // 对齐，判断桌面看到的是新内容还是旧内容。
+                    Log.i(
+                        TAG,
+                        "刷新小组件：ids=${ids.size} direct=${Build.VERSION.SDK_INT >= Build.VERSION_CODES.S} " +
+                            "contentLen=${directContent?.length ?: -1} contentHash=${directContent?.hashCode() ?: 0}"
+                    )
 
                     ids.forEach { id ->
                         manager.updateAppWidget(

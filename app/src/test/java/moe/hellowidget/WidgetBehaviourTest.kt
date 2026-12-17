@@ -3,6 +3,7 @@ package moe.hellowidget
 import android.app.Application
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetHostView
+import android.app.job.JobScheduler
 import android.content.ComponentName
 import android.content.Intent
 import android.graphics.Color
@@ -387,6 +388,12 @@ class WidgetBehaviourTest {
 
         awaitMainIdle { activity.isFinishing }
         assertTrue("刷新完成后应正常退出", activity.isFinishing)
+
+        val scheduler = app.getSystemService(JobScheduler::class.java)
+        assertNotNull(
+            "退出保存必须排一次 8 秒延迟补刷：桌面宿主/进程可能漏收立即刷新",
+            scheduler.getPendingJob(WidgetRefreshJobService.JOB_ID)
+        )
     }
 
     // ---------- 工具 ----------

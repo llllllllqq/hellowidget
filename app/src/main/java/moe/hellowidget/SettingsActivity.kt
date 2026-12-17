@@ -110,6 +110,8 @@ class SettingsActivity : AppCompatActivity() {
             .apply()
         // 异步刷新：API 31+ 的刷新要读 DataStore，不能在设置页交互的主线程里同步读盘。
         TextWidgetProvider.updateWidgetsAsync(this)
+        // 与保存路径同样的兜底：桌面宿主若漏收立即刷新，约 8 秒后再提交一次。
+        WidgetRefreshJobService.schedule(this)
     }
 
     // ---------- 字号：点选列表 ----------

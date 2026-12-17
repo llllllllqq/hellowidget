@@ -6,6 +6,7 @@ import android.app.job.JobService
 import android.content.ComponentName
 import android.content.Context
 import android.util.Log
+import androidx.annotation.VisibleForTesting
 import kotlinx.coroutines.Job
 
 /**
@@ -18,6 +19,11 @@ import kotlinx.coroutines.Job
  * 桌面宿主尚未恢复」的窗口里，`AppWidgetManager` 的调用会被拒绝或桌面没有 host
  * callbacks，更新就丢了；打开应用后重新保存才会再次触发。这里用一个固定 id 的
  * 一次性 JobScheduler 任务在 8 秒后重试，跨过解锁与桌面恢复窗口。
+ *
+ * v8.8.5：它同时是保存 / 设置变更后立即刷新的兜底。用户日志（Android 17 / HyperOS 4）
+ * 显示 `updateAppWidget` 已经被 `AppWidgetServiceImpl` 接收，但紧接应用更新或退出时
+ * 桌面宿主可能没有把 RemoteViews 应用出来，下一次更新才显示；因此保存与设置变更也会
+ * 排一次 8 秒后的刷新，固定 id 只保留一个待执行任务。
  *
  * 这不是轮询：任务只执行一次，成功/失败都结束，不设周期、不联网、不持有唤醒锁。
  * 无新权限（任务不带网络/存储约束），也不要求 directBootAware —— 本应用与它的
@@ -57,7 +63,8 @@ class WidgetRefreshJobService : JobService() {
 
     companion object {
         private const val TAG = "WidgetRefreshJob"
-        private const val JOB_ID = 0x57494447 // "WIDG"，固定 id 保证窗口内只有一个待执行任务
+        @VisibleForTesting
+        internal const val JOB_ID = 0x57494447 // "WIDG"，固定 id 保证窗口内只有一个待执行任务
         private const val DELAY_MS = 8_000L
 
         /**

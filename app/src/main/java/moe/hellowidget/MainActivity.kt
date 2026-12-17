@@ -980,6 +980,13 @@ class MainActivity : AppCompatActivity() {
         // 在主线程按用户操作发生的顺序取号：即使两次保存的协程乱序执行，
         // 磁盘上也只会保留序号最大的那份快照（见 ContentStore.write 的 sequence 参数）
         val sequence = ContentStore.nextSaveSequence()
+        // v8.8.5：除了立即刷新，还给系统排一次 8 秒后的兜底刷新。
+        // 用户日志显示 8.8.4 的立即刷新已经提交到 AppWidgetServiceImpl，但刚更新完应用 /
+        // 桌面宿主尚未稳定时，桌面可能没有把这次 RemoteViews 应用出来；等宿主恢复后
+        // 不会自动重发。JobScheduler 的一次性任务由系统持有，进程退出/被冻结也会在
+        // 约 8 秒后重新读取磁盘内容并 updateAppWidget，避免一直等到下一次退出。
+        // 固定 id，重复保存只替换同一个任务；立即刷新成功时它只是再提交一次相同内容。
+        WidgetRefreshJobService.schedule(appContext)
         ContentStore.saveScope.launch {
             val ok = ContentStore.write(text, sequence)
             // v7.9：写盘成功就**先**把「这次改动还没传上去」记到系统里（一次性持久化重试任务）。
@@ -1008,7 +1015,8 @@ class MainActivity : AppCompatActivity() {
             }
             Log.i(
                 TAG,
-                "保存完成：reason=${reason.token} 写盘=$ok trigger=$syncTrigger 已启动同步=$startedSync"
+                "保存完成：reason=${reason.token} seq=$sequence 写盘=$ok trigger=$syncTrigger " +
+                    "已启动同步=$startedSync len=${text.length} hash=${text.hashCode()}"
             )
             // 无论成功与否都刷新小组件（失败时小组件继续显示磁盘上的旧内容，保持一致）。
             // v8.8.4：这里**必须等待刷新完成**再回主线程调用 onDone / finish。
