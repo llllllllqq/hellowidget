@@ -37,6 +37,7 @@ import moe.hellowidget.sync.SyncLauncher
 import moe.hellowidget.sync.SyncRetry
 import moe.hellowidget.sync.SyncSettings
 import moe.hellowidget.sync.SyncTrigger
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -1010,9 +1011,19 @@ class MainActivity : AppCompatActivity() {
                 "保存完成：reason=${reason.token} 写盘=$ok trigger=$syncTrigger 已启动同步=$startedSync"
             )
             // 无论成功与否都刷新小组件（失败时小组件继续显示磁盘上的旧内容，保持一致）。
-            // v8.8.3：刷新改到独立 IO 协程里（API 31+ 会读 DataStore），不占主线程；
-            // 页面随后销毁也不影响这次刷新。
-            TextWidgetProvider.updateWidgetsAsync(appContext)
+            // v8.8.4：这里**必须等待刷新完成**再回主线程调用 onDone / finish。
+            // 进程一旦成为 cached，系统可以在任意时刻冻结或回收它，Android 13+ 起还可能
+            // 几乎不给执行时间（官方《Processes and app lifecycle》：cached process 会被系统
+            // 随时杀死，应用在 cached 状态应停止一切工作）。v8.8.3 的 fire-and-forget 会让
+            // 返回键先 finish()，刷新协程可能来不及提交就被挂起 / 丢掉，桌面只能等下一次
+            // 退出才更新。updateWidgets 是 suspend 且在 IO 上执行，这里等待不会阻塞主线程。
+            try {
+                TextWidgetProvider.updateWidgets(appContext)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "刷新小组件失败，继续退出流程", e)
+            }
 
             withContext(Dispatchers.Main) {
                 if (!ok) {

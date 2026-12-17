@@ -84,6 +84,8 @@ class TextWidgetProvider : AppWidgetProvider() {
          *
          * 调用方如果是主线程 / 广播 / JobService，必须用 [updateWidgetsAsync]，不要直接
          * 用 runBlocking 等待：API 31+ 要读 DataStore，不能把磁盘 IO 放在主线程。
+         * 退出路径（[MainActivity.saveContent]）必须在 finish / onDone 之前等待本函数完成，
+         * 否则进程进入 cached 后可能冻结或回收，刷新会丢失（见 [updateWidgetsAsync] 说明）。
          *
          * API 31+ 在更新前只读一次内容，把列表项直接塞进 RemoteViews；
          * API 24–30 仍只更新 RemoteViews，然后通知框架重新读取 [TextWidgetService]。
@@ -134,6 +136,8 @@ class TextWidgetProvider : AppWidgetProvider() {
                     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
                         manager.notifyAppWidgetViewDataChanged(ids, R.id.widget_list)
                     }
+
+                    Log.i(TAG, "小组件更新已提交：ids=${ids.size}")
                 }
             }
         }
@@ -141,9 +145,16 @@ class TextWidgetProvider : AppWidgetProvider() {
         /**
          * 异步刷新入口：立即返回 [Job]，读盘与 AppWidgetManager 调用都在 IO 线程完成。
          *
-         * 用独立的协程作用域而不是某个页面 / 广播的生命周期：保存后页面可能立刻销毁，
-         * 小组件刷新仍应完成。协程内部捕获异常并记录，避免单个刷新失败冒泡成进程崩溃；
-         * 调用方（广播）可以用返回的 [Job] 决定何时 `PendingResult.finish()`。
+         * 只适合「调用方仍处于活跃生命周期」的场景：广播用 `goAsync()` 保活并在 [Job]
+         * 完成后 finish，JobService 用它并在完成后 jobFinished，设置页在用户仍停留时触发。
+         *
+         * **不要用它做退出前刷新**：独立协程作用域不等于进程保活。Activity 退出后进程进入
+         * cached，系统可随时冻结或回收（Android 13+ 起 cached 进程可能几乎得不到执行时间，
+         * 见官方《Processes and app lifecycle》）；fire-and-forget 的刷新可能永远来不及提交。
+         * 退出路径（[MainActivity.saveContent]）必须直接 await [updateWidgets]，在调用
+         * onDone / finish 之前完成刷新。
+         *
+         * 协程内部捕获异常并记录，避免单个刷新失败冒泡成进程崩溃。
          */
         fun updateWidgetsAsync(context: Context, appWidgetIds: IntArray? = null): Job {
             val appContext = context.applicationContext

@@ -18,9 +18,12 @@ import android.widget.ArrayAdapter
 import android.widget.FrameLayout
 import android.widget.ListView
 import android.widget.TextView
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
+import moe.hellowidget.sync.SyncSettings
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertTrue
@@ -337,6 +340,53 @@ class WidgetBehaviourTest {
             callerThread,
             readThread.get()
         )
+    }
+
+    @Test
+    fun backExit_waitsForWidgetRefresh_beforeFinish() {
+        // v8.8.4：v8.8.3 的 fire-and-forget 会让返回键先 finish，进程进入 cached 后异步刷新
+        // 可能被冻结 / 回收，桌面要等下次退出才更新。退出路径必须等刷新提交后再 finish。
+        assertTrue("前置条件：写入内容", runBlocking { ContentStore.write("旧内容") })
+        shadowOf(app.getSystemService(UserManager::class.java)).setUserUnlocked(true)
+        val manager = AppWidgetManager.getInstance(app)
+        shadowOf(manager).bindAppWidgetId(
+            77,
+            ComponentName(app, TextWidgetProvider::class.java)
+        )
+        SyncSettings.setEnabled(app, false)
+
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        awaitEditorEnabled(activity)
+        editorOf(activity).setText("新内容")
+
+        val readEntered = CompletableDeferred<Unit>()
+        val releaseRead = CompletableDeferred<Unit>()
+        ContentStore.readOverride = {
+            readEntered.complete(Unit)
+            releaseRead.await()
+            ContentRead.Success("新内容")
+        }
+
+        activity.onBackPressedDispatcher.onBackPressed()
+        val deadline = System.currentTimeMillis() + 5_000
+        try {
+            while (!readEntered.isCompleted && System.currentTimeMillis() < deadline) {
+                shadowOf(Looper.getMainLooper()).idle()
+                Thread.sleep(10)
+            }
+            assertTrue("返回键退出必须触发小组件刷新（读到内容）", readEntered.isCompleted)
+
+            idleMain()
+            assertFalse(
+                "小组件刷新完成前不得 finish（退出后进程进入 cached 可能冻结/回收刷新）",
+                activity.isFinishing
+            )
+        } finally {
+            releaseRead.complete(Unit)
+        }
+
+        awaitMainIdle { activity.isFinishing }
+        assertTrue("刷新完成后应正常退出", activity.isFinishing)
     }
 
     // ---------- 工具 ----------
