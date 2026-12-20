@@ -240,7 +240,7 @@ dependencies {
     //                                              "dependency requires ... compile against version 37"
     // 5.0.0~5.3.0 的 minCompileSdk=1（无约束），5.4.0 是「compileSdk 36 下最新的 5.x」。
     // 想用 5.5.0 就先把 compileSdk 抬到 37（那时 core-ktx 也能一起升到 1.19.x）。
-    implementation("com.squareup.okhttp3:okhttp:5.4.0")
+    implementation("com.squareup.okhttp3:okhttp:5.5.1")
 
     // 投产 QA：JVM 单元测试
     testImplementation("junit:junit:4.13.2")
