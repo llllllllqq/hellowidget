@@ -111,7 +111,7 @@ jobs:
           echo "Resolved ANDROID_HOME=$SDK"
 
       - name: Set up Gradle (from committed wrapper)
-        uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
 
       - name: Wrapper sanity check
         run: ./gradlew --version
@@ -199,7 +199,7 @@ jobs:
           echo "sdk.dir=$SDK" > local.properties
 
       - name: Set up Gradle (from committed wrapper)
-        uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
 
       # 签名密钥只写入 runner 的临时目录，绝不落在工作区（旧实现在仓库根目录解码 keystore）
       - name: Decode keystore into RUNNER_TEMP
@@ -372,7 +372,7 @@ jobs:
           echo "sdk.dir=$SDK" > local.properties
 
       - name: Set up Gradle (from committed wrapper)
-        uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
 
       # GitHub 的 Linux runner 通过 KVM 提供硬件加速，必须放开 /dev/kvm 权限
       - name: Enable KVM
