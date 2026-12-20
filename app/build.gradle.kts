@@ -246,7 +246,7 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     // 投产 QA：Robolectric —— 在云端 JVM 上跑真实 Activity 生命周期，无需模拟器。
     // 4.17 支持到 SDK 37；4.16 起已移除 SDK 21/22 支持，与本版 minSdk 24 方向一致。
-    testImplementation("org.robolectric:robolectric:4.17")
+    testImplementation("org.robolectric:robolectric:4.18.1")
 
     // v7.1：仪器化测试（CI 里的 Android 模拟器上运行）。
     // 只影响 androidTest 变体：不进入发布包，也不改变应用的 minSdk。
