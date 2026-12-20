@@ -223,7 +223,7 @@ dependencies {
     // ViewCompat.setStateDescription / updatePadding 等 View 扩展
     // 注意：core-ktx 1.19.x 的 AAR 元数据是 minCompileSdk=37 + minAgp 9.1.0，
     // 而本项目的 compileSdk 是 36（Play 只要求 targetSdk 36），因此停在 1.18.0（要求 minCompileSdk=36）。
-    implementation("androidx.core:core-ktx:1.18.0")
+    implementation("androidx.core:core-ktx:1.20.0")
     // 每个请求阶段都要有超时且可取消：手写 Socket 的写超时缺失会让半开连接卡住整次同步。
     // OkHttp 5.x 的 class 元数据是 mv=[2,1,0]，要求 Kotlin ≥ 2.1 —— v7.9 当时编译用的是
     // Kotlin 2.0.21（会报 "Module was compiled with an incompatible version of Kotlin"），
