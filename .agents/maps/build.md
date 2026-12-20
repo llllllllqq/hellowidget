@@ -2,7 +2,7 @@
 
 > 静态现状快照，不是决策历史。决策见 `.agents/decisions/build.md`。
 > Verified: 2026-12-05
-> Maintained: 2026-12-20（未全量复核：新增 Dependabot 版本更新配置）
+> Maintained: 2026-12-17（未全量复核：模拟器矩阵收缩为仅 API 36（v8.8.3）；纯文档 push 只保留 quality）
 
 ## 职责
 
@@ -19,7 +19,6 @@
 |---|---|---|
 | `com.android.application` 9.4.1 | `build.gradle.kts`（根） | 唯一插件，`apply false`；AGP 9 内置 Kotlin（KGP 2.2.10），**不声明** `org.jetbrains.kotlin.android` |
 | Gradle wrapper 固定 9.6.0 | `gradle/wrapper/gradle-wrapper.properties` | CI 只从 committed wrapper 取 Gradle（`gradle/actions/setup-gradle`） |
-| Dependabot 版本更新 | `.github/dependabot.yml` | 每周检查 `gradle`（根目录，含 `app/build.gradle.kts` 与 wrapper）和 `github-actions`（`build.yml`）的新版本并开 PR；只按版本号判断，不判断 `minCompileSdk`，不自动合并 |
 | `android {}` | `app/build.gradle.kts` | namespace `moe.hellowidget`、SDK 版本、版本号读取、viewBinding、签名、R8、compileOptions、testOptions |
 | `GenerateAboutAssets`（`DefaultTask`） | `app/build.gradle.kts` | 以 `ProcessBuilder` 调 `python3 tools/md2html.py`（可用 `PYTHON` 环境变量覆盖解释器），产出 `build/generated/aboutAssets/<variant>/readme.html` 与 `readme.md` |
 | `androidComponents.onVariants` | `app/build.gradle.kts` | 逐变体注册 `generate<Variant>AboutAssets`，用 `variant.sources.assets?.addGeneratedSourceDirectory(...)` 挂接 |
@@ -36,7 +35,6 @@
 ## 入口（触发方式）
 
 - `push` 到 `main`、`push` 到 `qa/**`、`pull_request` → `main`、`workflow_dispatch`。
-- Dependabot 版本更新：`.github/dependabot.yml` 每周扫描一次 Gradle 与 GitHub Actions；它只开 PR，不直接改 main，PR 仍由 CI 验证后人工合并。漏洞告警/安全更新由仓库设置 Automatic dependency submission 与 Dependabot security updates 负责，不由该文件控制。
 - 并发控制：`concurrency.group = build-<workflow>-<ref>`，`cancel-in-progress: true`。
 - 权限：全局 `contents: read`；仅 `release` job 单独申请 `contents: write`。
 - Job 组成：`changes`（变更分类）、`quality`、`build`、`instrumented`（矩阵 `[36]`）、`release-smoke`（矩阵 `[36]`）、`release`。
@@ -93,7 +91,7 @@ changes ──┬─→ quality（所有事件；纯文档 push 也只跑它）
 - 关于页是**构建时快照**：README / 许可证 / 隐私声明改动后必须重新构建发版才进入 APK（CHANGELOG v8.6.0「边界」）。
 - README 顶部的远程徽章在构建期被 `md2html.py` 删除，关于页里看不到图（关于页 WebView `blockNetworkLoads=true`；应用声明 `INTERNET` 仅用于 WebDAV 上传）。
 - `md2html.py` 只覆盖注释里列出的语法子集，遇到不支持的 Markdown 是**静默跳过**；真正的兜底是它的计数自检（h2 / 代码块 / 表格行）。
-- 无版本目录（`gradle/libs.versions.toml` 不存在），依赖版本内联在 `app/build.gradle.kts`；Dependabot 每周开版本更新 PR，但它不判断 `minCompileSdk`，升级时仍要按 CI 与 AAR 元数据人工核对（`core-ktx 1.19.x` / `okhttp-android 5.5.x` 需要 compileSdk 37）。
+- 无版本目录（`gradle/libs.versions.toml` 不存在），依赖版本内联在 `app/build.gradle.kts`；升级时只能靠人工核对 `minCompileSdk`。
 
 待验证（写清验什么、怎么验）：
 

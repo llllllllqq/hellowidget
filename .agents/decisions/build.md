@@ -1,7 +1,7 @@
 # build Decisions
 
 > 快照，真相源是 git 历史与 `CHANGELOG.md`。新决策追加，不改写历史。
-> Last distilled: 2026-12-20 (v8.8.5 之后)
+> Last distilled: 2026-12-17 (v8.8.5 之后)
 
 ## 约束索引
 
@@ -19,7 +19,6 @@
 - **D12** — CI 模拟器矩阵收缩为仅 API 36（instrumented 与 release-smoke）；替代 D3/D7/D11 中 API 35/36 双档的部分（v8.8.3）
 - **D13** — 纯文档 / CI 配置 push 只跳过 release，quality/build/instrumented/release-smoke 照常；门槛由 quality 的 `publish_release` 输出提供（2026-12-17）
 - **D14** — 纯文档 push 只保留 quality（+ changes 分类），跳过 build/instrumented/release-smoke/release；`.github/` 改动仍跑全套校验但不发版（2026-12-17）
-- **D15** — Dependabot 每周检查 Gradle 与 GitHub Actions 并开版本更新 PR；只按版本号判断，不判断 `minCompileSdk`，不自动合并（2026-12-20）
 
 ## 详细
 
@@ -167,13 +166,3 @@
 - **Tradeoffs**：所有事件多一个轻量 `changes` job；纯文档不重建 APK（README 等关于页资产要等下次非纯文档构建）；`.github` 改动跑全套但不发版。
 - **Watch out**：`build`/`instrumented`/`release-smoke` 的 `if` 依赖 `needs.changes.outputs.docs_only`；不要把 `.github` 并进 `docs_only`，否则 workflow 改动无 CI。
 - **Source**：2026-12-17 用户反馈、run 50043358868、`.github/workflows/build.yml`
-
-### D15: Dependabot 只开版本更新 PR，不自动合并
-
-- **What**：新增 `.github/dependabot.yml`，每周检查 `gradle`（根目录，覆盖 `app/build.gradle.kts` 与 wrapper）和 `github-actions`（`build.yml` 里固定到 commit SHA 的 actions）；每个依赖各自开 PR，最多同时 5 个；不配置自动合并。漏洞告警与安全更新由仓库设置里的 Automatic dependency submission / Dependabot security updates 负责，不由该文件控制。
-- **Why**：2026-12-20 用户询问「能否用 Dependabot 自动检测依赖」，确认要定期检查新版本后明确要求「帮我添加」；项目依赖版本内联且无版本目录，目前升级完全靠人工发现。
-- **Alternatives**：只开漏洞告警（发现不了没有漏洞的新版本）；把 minor/patch 全部并成一个 PR（一个依赖失败会拖累整批）；开启自动合并（CI 只能证明构建通过，不能替代 `minCompileSdk` 判断）；继续纯人工维护（用户已明确要求添加）。
-- **Chosen**：两个生态各自每周扫描，依赖更新各自成 PR，全部由 CI 验证后人工合并。
-- **Tradeoffs**：每周可能多出最多 5 个 PR；Dependabot 只解析版本号，不理解 compileSdk 36 / `minCompileSdk` 36，可能提出在本项目必然失败的升级（`core-ktx 1.19.x`、`okhttp-android 5.5.x` 都要求 compileSdk 37），需要人看 CI 关闭或暂缓；`.github/` 改动按 D14 跑全套校验但不发版。
-- **Watch out**：不要把 `.github/dependabot.yml` 移出 main（否则配置不生效）；不要开启自动合并；升级前仍以 CI 结果和 AAR 的 `minCompileSdk` 为准；Gradle 传递依赖的漏洞告警可能只能告警、无法自动生成安全更新 PR。
-- **Source**：用户 2026-12-20 请求、`.github/dependabot.yml`、GitHub Docs Dependabot supported ecosystems
